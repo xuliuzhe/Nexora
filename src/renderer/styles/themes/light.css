@@ -1,0 +1,48 @@
+:root, [data-theme='light'] {
+  /* Background */
+  --bg-base: #ffffff;
+  --bg-1: #f7f8fa;
+  --bg-2: #f2f3f5;
+  --bg-3: #e5e6eb;
+  --bg-4: #c9cdd4;
+  --bg-5: #adb4c1;
+  --bg-hover: #f3f4f6;
+  --bg-active: #e5e6eb;
+
+  /* Text */
+  --text-primary: #1d2129;
+  --text-secondary: #86909c;
+  --text-disabled: #c9cdd4;
+
+  /* Border */
+  --border-color: #e5e6eb;
+  --border-light: #f2f3f5;
+
+  /* Semantic — short aliases */
+  --primary: #165dff;
+  --success: #00b42a;
+  --warning: #ff7d00;
+  --danger: #f53f3f;
+  --info: #165dff;
+
+  /* Legacy aliases (Arco compat) */
+  --color-primary: var(--primary);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+
+  /* Brand */
+  --brand: #7583b2;
+  --brand-light: #eff0f6;
+  --brand-hover: #b5bcd6;
+
+  /* Surface / Fill */
+  --fill: #f7f8fa;
+  --fill-0: #ffffff;
+  --inverse: #ffffff;
+
+  /* Shadow */
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --shadow-2: 0 4px 12px rgba(0, 0, 0, 0.08);
+  --shadow-3: 0 8px 24px rgba(0, 0, 0, 0.12);
+}

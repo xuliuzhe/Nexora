@@ -1,0 +1,188 @@
+export const SCHEMA_VERSION = 3
+
+export const CREATE_TABLES = `
+-- 用户表
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  token TEXT NOT NULL UNIQUE,
+  avatar_url TEXT,
+  agent_config TEXT DEFAULT '{}',
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now'))
+);
+
+-- 工作区表
+CREATE TABLE IF NOT EXISTS workspaces (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT DEFAULT '',
+  is_default INTEGER DEFAULT 0,
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_ws_user ON workspaces(user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_ws_default ON workspaces(user_id, is_default) WHERE is_default = 1;
+
+-- 用户渠道绑定表（一个用户可绑定多个渠道）
+CREATE TABLE IF NOT EXISTS user_channels (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  channel_name TEXT NOT NULL,
+  channel_user_id TEXT NOT NULL,
+  default_workspace_id TEXT,
+  metadata TEXT DEFAULT '{}',
+  created_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (default_workspace_id) REFERENCES workspaces(id) ON DELETE SET NULL,
+  UNIQUE(channel_name, channel_user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_uc_lookup ON user_channels(channel_name, channel_user_id);
+
+-- 对话表
+CREATE TABLE IF NOT EXISTS conversations (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  workspace_id TEXT,
+  title TEXT DEFAULT '',
+  status TEXT DEFAULT 'active' CHECK(status IN ('active', 'archived', 'deleted')),
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_conv_user ON conversations(user_id, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_conv_ws ON conversations(workspace_id);
+
+-- 消息表
+CREATE TABLE IF NOT EXISTS messages (
+  id TEXT PRIMARY KEY,
+  conversation_id TEXT NOT NULL,
+  role TEXT NOT NULL CHECK(role IN ('user', 'assistant', 'system', 'agent')),
+  content TEXT NOT NULL,
+  agent_name TEXT,
+  metadata TEXT DEFAULT '{}',
+  created_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_msg_conv ON messages(conversation_id, created_at);
+
+-- 记忆表（实体表）
+CREATE TABLE IF NOT EXISTS memories (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  workspace_id TEXT,
+  category TEXT NOT NULL CHECK(category IN ('summary', 'preference', 'knowledge', 'experience')),
+  content TEXT NOT NULL,
+  keywords TEXT DEFAULT '',
+  source_conversation_id TEXT,
+  importance INTEGER DEFAULT 5,
+  access_count INTEGER DEFAULT 0,
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_mem_user ON memories(user_id, category);
+CREATE INDEX IF NOT EXISTS idx_mem_ws ON memories(workspace_id);
+
+-- 记忆 FTS5 全文索引
+CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(
+  content,
+  keywords,
+  content_rowid='rowid',
+  tokenize='unicode61'
+);
+
+-- FTS5 同步触发器
+CREATE TRIGGER IF NOT EXISTS memories_ai AFTER INSERT ON memories BEGIN
+  INSERT INTO memories_fts(rowid, content, keywords) VALUES (NEW.rowid, NEW.content, NEW.keywords);
+END;
+CREATE TRIGGER IF NOT EXISTS memories_au AFTER UPDATE ON memories BEGIN
+  DELETE FROM memories_fts WHERE rowid = OLD.rowid;
+  INSERT INTO memories_fts(rowid, content, keywords) VALUES (NEW.rowid, NEW.content, NEW.keywords);
+END;
+CREATE TRIGGER IF NOT EXISTS memories_ad AFTER DELETE ON memories BEGIN
+  DELETE FROM memories_fts WHERE rowid = OLD.rowid;
+END;
+
+-- Agent 配置表
+CREATE TABLE IF NOT EXISTS agent_configs (
+  id TEXT PRIMARY KEY,
+  user_id TEXT,
+  workspace_id TEXT,
+  name TEXT NOT NULL,
+  description TEXT DEFAULT '',
+  system_prompt TEXT NOT NULL,
+  capabilities TEXT DEFAULT '[]',
+  llm_model TEXT DEFAULT 'default',
+  is_active INTEGER DEFAULT 1,
+  is_template INTEGER DEFAULT 0,
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now')),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_agent_user ON agent_configs(user_id, is_active);
+CREATE INDEX IF NOT EXISTS idx_agent_ws ON agent_configs(workspace_id);
+
+-- 任务日志表（含 token 用量）
+CREATE TABLE IF NOT EXISTS task_logs (
+  id TEXT PRIMARY KEY,
+  conversation_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  workspace_id TEXT,
+  agent_name TEXT NOT NULL,
+  task_type TEXT NOT NULL,
+  input_summary TEXT,
+  output_summary TEXT,
+  status TEXT DEFAULT 'pending' CHECK(status IN ('pending', 'running', 'completed', 'failed', 'cancelled')),
+  duration_ms INTEGER,
+  prompt_tokens INTEGER DEFAULT 0,
+  completion_tokens INTEGER DEFAULT 0,
+  llm_model TEXT,
+  created_at TEXT DEFAULT (datetime('now')),
+  completed_at TEXT,
+  FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_task_conv ON task_logs(conversation_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_task_user ON task_logs(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_task_status ON task_logs(status);
+CREATE INDEX IF NOT EXISTS idx_task_ws ON task_logs(workspace_id);
+
+-- 聊天室表
+CREATE TABLE IF NOT EXISTS chat_rooms (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  title TEXT DEFAULT 'New Chat',
+  created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+  updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_chat_rooms_user ON chat_rooms(user_id, workspace_id);
+
+-- 聊天消息表
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id TEXT PRIMARY KEY,
+  room_id TEXT NOT NULL,
+  role TEXT NOT NULL CHECK(role IN ('user', 'agent', 'system')),
+  agent_name TEXT,
+  content_type TEXT NOT NULL CHECK(content_type IN ('text', 'tool_call', 'tool_result', 'status')),
+  content TEXT NOT NULL,
+  parent_id TEXT,
+  seq INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+  FOREIGN KEY (room_id) REFERENCES chat_rooms(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_chat_messages_room ON chat_messages(room_id, created_at);
+
+-- Schema 版本
+CREATE TABLE IF NOT EXISTS schema_version (
+  version INTEGER PRIMARY KEY
+);
+`

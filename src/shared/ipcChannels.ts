@@ -1,0 +1,80 @@
+export const IPC = {
+  // Dashboard
+  DASHBOARD_STATS: 'dashboard:stats',
+  DASHBOARD_ACTIVITY: 'dashboard:activity',
+  HEALTH_CHECK: 'health:check',
+
+  // User management
+  USER_LIST: 'user:list',
+  USER_CREATE: 'user:create',
+  USER_DELETE: 'user:delete',
+  USER_DETAIL: 'user:detail',
+  USER_BIND_CHANNEL: 'user:bind-channel',
+  USER_UNBIND_CHANNEL: 'user:unbind-channel',
+  USER_REGENERATE_TOKEN: 'user:regenerate-token',
+
+  // Workspace
+  WORKSPACE_LIST: 'workspace:list',
+  WORKSPACE_CREATE: 'workspace:create',
+  WORKSPACE_UPDATE: 'workspace:update',
+  WORKSPACE_DELETE: 'workspace:delete',
+  WORKSPACE_GET_DEFAULT: 'workspace:get-default',
+  WORKSPACE_STATS: 'workspace:stats',
+  WORKSPACE_ADMIN_OVERVIEW: 'workspace:admin:overview',
+
+  // Agent
+  AGENT_LIST: 'agent:list',
+  AGENT_CONFIG_GET: 'agent:config:get',
+  AGENT_CONFIG_CREATE: 'agent:config:create',
+  AGENT_CONFIG_UPDATE: 'agent:config:update',
+  AGENT_CONFIG_DELETE: 'agent:config:delete',
+  AGENT_TEMPLATE_LIST: 'agent:template:list',
+
+  // Conversation
+  CONV_LIST: 'conv:list',
+  CONV_MESSAGES: 'conv:messages',
+
+  // Memory
+  MEMORY_LIST_BY_USER: 'memory:list-by-user',
+  MEMORY_SEARCH: 'memory:search',
+  MEMORY_DELETE: 'memory:delete',
+
+  // Logs
+  LOG_LIST: 'log:list',
+  LOG_COST_SUMMARY: 'log:cost-summary',
+
+  // Settings
+  SETTINGS_GET: 'settings:get',
+  SETTINGS_UPDATE: 'settings:update',
+  SETTINGS_TEST_LLM: 'settings:test-llm',
+  SETTINGS_TEST_CHANNEL: 'settings:test-channel',
+
+  // Channel
+  CHANNEL_STATUS: 'channel:status',
+  CHANNEL_RESTART: 'channel:restart',
+
+  // Debug
+  DEBUG_SEND: 'debug:send',
+  DEBUG_CANCEL: 'debug:cancel',
+
+  // Chat
+  CHAT_ROOM_LIST: 'chat:room:list',
+  CHAT_ROOM_CREATE: 'chat:room:create',
+  CHAT_ROOM_DELETE: 'chat:room:delete',
+  CHAT_HISTORY: 'chat:history',
+  CHAT_SEND: 'chat:send',
+  CHAT_CANCEL: 'chat:cancel',
+
+  // System
+  ONBOARDING_STATUS: 'onboarding:status',
+  ONBOARDING_COMPLETE: 'onboarding:complete',
+
+  // Real-time event push (main → renderer)
+  EVENT_AGENT_ACTIVITY: 'event:agent:activity',
+  EVENT_CHANNEL_STATUS: 'event:channel:status',
+  EVENT_DEBUG_MESSAGE: 'event:debug:message',
+  EVENT_NOTIFICATION: 'event:notification',
+  EVENT_TASK_PROGRESS: 'event:task:progress',
+  EVENT_TOOL_PROGRESS: 'event:tool:progress',
+  CHAT_EVENT: 'event:chat',
+} as const

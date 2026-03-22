@@ -1,0 +1,7 @@
+.ws-nested-table {
+  margin: 0;
+}
+
+.ws-nested-table .arco-table-th {
+  background: var(--bg-1) !important;
+}

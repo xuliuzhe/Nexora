@@ -1,0 +1,28 @@
+import useSWR, { type SWRConfiguration } from 'swr'
+import { useCallback } from 'react'
+
+declare global {
+  interface Window {
+    electronAPI: {
+      invoke: (channel: string, ...args: unknown[]) => Promise<unknown>
+      on: (channel: string, callback: (...args: unknown[]) => void) => () => void
+    }
+  }
+}
+
+/** SWR-wrapped IPC call — auto-caching, dedup, retry */
+export function useIpc<T>(channel: string, args?: unknown, options?: SWRConfiguration) {
+  const key = args !== undefined ? `${channel}:${JSON.stringify(args)}` : channel
+
+  const fetcher = useCallback(async () => {
+    return window.electronAPI.invoke(channel, args) as Promise<T>
+  }, [channel, args])
+
+  const { data, error, isLoading, mutate } = useSWR<T>(key, fetcher, {
+    revalidateOnFocus: false,
+    dedupingInterval: 2000,
+    ...options
+  })
+
+  return { data: data ?? null, error, loading: isLoading, refresh: mutate }
+}
