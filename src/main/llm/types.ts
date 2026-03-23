@@ -61,10 +61,11 @@ export interface LLMClient {
 }
 
 export interface LLMClientConfig {
-  provider: 'claude' | 'codeplan'
+  provider: 'claude' | 'codeplan' | 'openai'
   apiKeys: string[]
   baseUrl: string
   defaultModel: string
+  apiFormat?: 'openai' | 'claude'  // API 格式，用于支持代理
   maxRetries?: number
   retryDelay?: number
 }

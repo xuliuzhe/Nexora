@@ -10,15 +10,16 @@ export default function ConversationsPage() {
   const [selectedConvId, setSelectedConvId] = useState<string | undefined>()
   const { data: users } = useIpc<any[]>(IPC.USER_LIST)
   const { data: workspaces } = useIpc<any[]>(
-    selectedUserId ? IPC.WORKSPACE_LIST : null as any, selectedUserId
+    selectedUserId ? IPC.WORKSPACE_LIST : (null as any),
+    selectedUserId
   )
   const { data: conversations, loading } = useIpc<any[]>(
-    IPC.CONV_LIST, selectedWorkspaceId
-      ? [selectedUserId, selectedWorkspaceId]
-      : selectedUserId
+    selectedUserId && selectedWorkspaceId ? IPC.CONV_LIST : (null as any),
+    selectedUserId && selectedWorkspaceId ? [selectedUserId, selectedWorkspaceId] : undefined
   )
   const { data: messages } = useIpc<any[]>(
-    selectedConvId ? IPC.CONV_MESSAGES : null as any, selectedConvId
+    selectedConvId ? IPC.CONV_MESSAGES : (null as any),
+    selectedConvId
   )
 
   return (

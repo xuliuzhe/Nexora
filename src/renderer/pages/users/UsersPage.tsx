@@ -1,4 +1,4 @@
-import { Table, Button, Modal, Input, Form, Space, Message, Tag } from '@arco-design/web-react'
+import { Table, Button, Modal, Input, Form, Space, Tag } from '@arco-design/web-react'
 import { IconPlus, IconDelete, IconCopy } from '@arco-design/web-react/icon'
 import { useIpc } from '../../hooks'
 import { IPC } from '../../../shared/ipcChannels'
@@ -16,7 +16,7 @@ export default function UsersPage() {
     try {
       const values = await form.validate()
       await window.electronAPI.invoke(IPC.USER_CREATE, values.name)
-      Message.success('用户创建成功')
+      alert('✅ 用户创建成功')
       setShowAdd(false)
       form.resetFields()
       refresh()
@@ -31,7 +31,7 @@ export default function UsersPage() {
       content: '删除后无法恢复，确定要删除该用户吗？',
       onOk: async () => {
         await window.electronAPI.invoke(IPC.USER_DELETE, id)
-        Message.success('已删除')
+        alert('✅ 已删除')
         refresh()
       }
     })
@@ -47,7 +47,7 @@ export default function UsersPage() {
         <Space>
           <code style={{ fontSize: 12 }}>{token.slice(0, 8)}...</code>
           <IconCopy style={{ cursor: 'pointer', color: 'var(--text-secondary)' }}
-            onClick={() => { navigator.clipboard.writeText(token); Message.success('已复制') }} />
+            onClick={() => { navigator.clipboard.writeText(token); alert('✅ 已复制') }} />
         </Space>
       )
     },

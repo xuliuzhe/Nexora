@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Tabs, Card, Form, Input, Button, Space, Message, Descriptions, Select } from '@arco-design/web-react'
+import { Tabs, Card, Form, Input, Button, Space, Descriptions, Select } from '@arco-design/web-react'
 import { useIpc } from '../../hooks'
 import { IPC } from '../../../shared/ipcChannels'
 import { LoadingState, ErrorState } from '../../components'
@@ -16,14 +16,16 @@ export default function SettingsPage() {
 
   // 将后端配置转换为表单格式
   const initialLLMValues = {
+    executorProvider: settings?.llm?.executor?.provider || 'claude',
+    executorApiKey: settings?.llm?.executor?.apiKeys?.[0] || '',
+    executorBaseUrl: settings?.llm?.executor?.baseUrl || 'https://api.anthropic.com',
+    executorModel: settings?.llm?.executor?.defaultModel || 'claude-3-5-sonnet-20241022',
+    executorApiFormat: settings?.llm?.executor?.apiFormat || 'claude',
+    routerProvider: settings?.llm?.router?.provider || 'codeplan',
     routerApiKey: settings?.llm?.router?.apiKeys?.[0] || '',
     routerBaseUrl: settings?.llm?.router?.baseUrl || 'http://localhost:8080',
     routerModel: settings?.llm?.router?.defaultModel || 'gpt-3.5-turbo',
     routerApiFormat: settings?.llm?.router?.apiFormat || 'openai',
-    executorApiKey: settings?.llm?.executor?.apiKeys?.[0] || '',
-    executorBaseUrl: settings?.llm?.executor?.baseUrl || 'https://api.anthropic.com',
-    executorModel: settings?.llm?.executor?.defaultModel || 'claude-3-5-sonnet-20241022',
-    executorApiFormat: settings?.llm?.executor?.apiFormat || 'openai',
   }
 
   const initialChannelValues = {
@@ -34,11 +36,12 @@ export default function SettingsPage() {
   const handleTestLLM = async () => {
     setTesting(true)
     try {
-      const result: any = await window.electronAPI.invoke(IPC.SETTINGS_TEST_LLM, llmForm.getFieldsValue())
+      const values = llmForm.getFieldsValue()
+      const result: any = await window.electronAPI.invoke(IPC.SETTINGS_TEST_LLM, values)
       console.log('Test result:', result)
 
       if (result.success) {
-        alert('✅ 测试成功\n\n' + result.message)
+        alert('✅ 测试成功！\n\n' + result.message)
       } else {
         alert('❌ 测试失败\n\n' + result.message)
       }
@@ -59,18 +62,18 @@ export default function SettingsPage() {
       await window.electronAPI.invoke(IPC.SETTINGS_UPDATE, {
         llm: {
           router: {
-            provider: 'codeplan',
+            provider: llmValues.routerProvider || 'codeplan',
             apiKeys: llmValues.routerApiKey ? [llmValues.routerApiKey] : [],
             baseUrl: llmValues.routerBaseUrl || 'http://localhost:8080',
             defaultModel: llmValues.routerModel || 'gpt-3.5-turbo',
             apiFormat: llmValues.routerApiFormat || 'openai',
           },
           executor: {
-            provider: 'claude',
+            provider: llmValues.executorProvider || 'claude',
             apiKeys: llmValues.executorApiKey ? [llmValues.executorApiKey] : [],
             baseUrl: llmValues.executorBaseUrl || 'https://api.anthropic.com',
             defaultModel: llmValues.executorModel || 'claude-3-5-sonnet-20241022',
-            apiFormat: llmValues.executorApiFormat || 'openai',
+            apiFormat: llmValues.executorApiFormat || 'claude',
           },
         },
         channels: [
@@ -103,39 +106,78 @@ export default function SettingsPage() {
       <Tabs defaultActiveTab="llm">
         <Tabs.TabPane key="llm" title="LLM 配置">
           <Card>
+            <div style={{ marginBottom: 24, padding: 16, background: 'var(--color-fill-2)', borderRadius: 8 }}>
+              <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-2)' }}>
+                💡 <strong>自动降级说明：</strong>如果路由模型未配置，将自动使用执行模型；如果执行模型未配置，将使用路由模型。建议至少配置一个模型。
+              </p>
+            </div>
+
             <Form form={llmForm} layout="vertical" initialValues={initialLLMValues}>
-              <Form.Item label="执行模型 (Executor) API Key" field="executorApiKey">
-                <Input.Password placeholder="Claude API Key 或代理 API Key" />
-              </Form.Item>
-              <Form.Item label="执行模型 Base URL" field="executorBaseUrl">
-                <Input placeholder="https://api.anthropic.com" />
-              </Form.Item>
-              <Form.Item label="执行模型名称" field="executorModel">
-                <Input placeholder="claude-3-5-sonnet-20241022" />
-              </Form.Item>
-              <Form.Item label="执行模型 API 格式" field="executorApiFormat">
-                <Select placeholder="选择 API 格式">
-                  <Select.Option value="openai">OpenAI 兼容 (HAI 等代理)</Select.Option>
-                  <Select.Option value="claude">Anthropic 原生</Select.Option>
+              <h3 style={{ marginTop: 0, marginBottom: 16 }}>执行模型 (Executor) - 用于实际任务执行</h3>
+
+              <Form.Item label="Provider" field="executorProvider">
+                <Select placeholder="选择 Provider">
+                  <Select.Option value="claude">Anthropic Claude</Select.Option>
+                  <Select.Option value="openai">OpenAI</Select.Option>
+                  <Select.Option value="codeplan">CodePlan (兼容格式)</Select.Option>
                 </Select>
               </Form.Item>
-              <Form.Item label="路由模型 (Router) API Key" field="routerApiKey">
-                <Input.Password placeholder="CodePlan API Key" />
+
+              <Form.Item label="API Key" field="executorApiKey">
+                <Input.Password placeholder="sk-ant-..." />
               </Form.Item>
-              <Form.Item label="路由模型 Base URL" field="routerBaseUrl">
+
+              <Form.Item label="Base URL" field="executorBaseUrl">
+                <Input placeholder="https://api.anthropic.com" />
+              </Form.Item>
+
+              <Form.Item label="模型名称" field="executorModel">
+                <Input placeholder="claude-3-5-sonnet-20241022" />
+              </Form.Item>
+
+              <Form.Item label="API 格式" field="executorApiFormat">
+                <Select placeholder="选择 API 格式">
+                  <Select.Option value="claude">Anthropic 原生格式</Select.Option>
+                  <Select.Option value="openai">OpenAI 兼容格式 (HAI 等代理)</Select.Option>
+                </Select>
+              </Form.Item>
+
+              <div style={{ height: 1, background: 'var(--color-border)', margin: '24px 0' }} />
+
+              <h3 style={{ marginBottom: 16 }}>路由模型 (Router) - 用于意图分类（可选）</h3>
+
+              <Form.Item label="Provider" field="routerProvider">
+                <Select placeholder="选择 Provider">
+                  <Select.Option value="codeplan">CodePlan (推荐)</Select.Option>
+                  <Select.Option value="openai">OpenAI</Select.Option>
+                  <Select.Option value="claude">Anthropic Claude</Select.Option>
+                </Select>
+              </Form.Item>
+
+              <Form.Item label="API Key" field="routerApiKey">
+                <Input.Password placeholder="留空则使用执行模型" />
+              </Form.Item>
+
+              <Form.Item label="Base URL" field="routerBaseUrl">
                 <Input placeholder="http://localhost:8080" />
               </Form.Item>
-              <Form.Item label="路由模型名称" field="routerModel">
+
+              <Form.Item label="模型名称" field="routerModel">
                 <Input placeholder="gpt-3.5-turbo" />
               </Form.Item>
-              <Form.Item label="路由模型 API 格式" field="routerApiFormat">
+
+              <Form.Item label="API 格式" field="routerApiFormat">
                 <Select placeholder="选择 API 格式">
-                  <Select.Option value="openai">OpenAI 兼容</Select.Option>
-                  <Select.Option value="claude">Anthropic 原生</Select.Option>
+                  <Select.Option value="openai">OpenAI 兼容格式 (推荐)</Select.Option>
+                  <Select.Option value="claude">Anthropic 原生格式</Select.Option>
                 </Select>
               </Form.Item>
             </Form>
-            <Button type="outline" loading={testing} onClick={handleTestLLM}>测试连接</Button>
+
+            <Space>
+              <Button type="outline" loading={testing} onClick={handleTestLLM}>测试连接</Button>
+              <Button type="primary" onClick={handleSave}>保存配置</Button>
+            </Space>
           </Card>
         </Tabs.TabPane>
 
@@ -153,7 +195,7 @@ export default function SettingsPage() {
         </Tabs.TabPane>
 
         <Tabs.TabPane key="system" title="系统">
-          <Card title="系统状态">
+          <Card title="系统状态" style={{ marginBottom: 16 }}>
             {health ? (
               <Descriptions column={2} data={[
                 { label: '状态', value: health.status },
@@ -163,6 +205,30 @@ export default function SettingsPage() {
             ) : (
               <div>加载中...</div>
             )}
+          </Card>
+
+          <Card title="当前 LLM 配置">
+            <Descriptions
+              column={1}
+              layout="inline-horizontal"
+              data={[
+                {
+                  label: '执行模型',
+                  value: settings?.llm?.executor?.apiKeys?.[0]
+                    ? `${settings.llm.executor.provider} - ${settings.llm.executor.defaultModel}`
+                    : '未配置'
+                },
+                {
+                  label: '路由模型',
+                  value: settings?.llm?.router?.apiKeys?.[0]
+                    ? `${settings.llm.router.provider} - ${settings.llm.router.defaultModel}`
+                    : '未配置（将使用执行模型）'
+                },
+              ]}
+            />
+            <div style={{ marginTop: 12, padding: 12, background: 'var(--color-fill-1)', borderRadius: 6, fontSize: 12, color: 'var(--color-text-3)' }}>
+              💡 提示：修改配置后需要重启应用才能生效
+            </div>
           </Card>
         </Tabs.TabPane>
       </Tabs>

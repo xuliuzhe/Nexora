@@ -1,4 +1,4 @@
-import { Card, Grid, Button, Typography, Tag, Space, Modal, Form, Input, Select, Message } from '@arco-design/web-react'
+import { Card, Grid, Button, Typography, Tag, Space, Modal, Form, Input, Select } from '@arco-design/web-react'
 import { IconPlus, IconSettings, IconRobot } from '@arco-design/web-react/icon'
 import { useIpc } from '../../hooks'
 import { IPC } from '../../../shared/ipcChannels'
@@ -24,7 +24,7 @@ export default function AgentListPage() {
         systemPrompt: values.systemPrompt,
         capabilities: values.capabilities || [],
       })
-      Message.success('Agent 创建成功')
+      alert('✅ Agent 创建成功')
       setShowCreate(false)
       form.resetFields()
       refresh()

@@ -28,7 +28,7 @@ async function testEndpoint(
   baseUrl: string,
   model: string,
   label: string,
-  provider: 'openai' | 'claude'
+  apiFormat: 'openai' | 'claude'
 ): Promise<TestResult> {
   if (!apiKey || !baseUrl) {
     return { success: false, message: `${label}: 请填写 API Key 和 Base URL` }
@@ -41,9 +41,8 @@ async function testEndpoint(
     let headers: Record<string, string>
     let body: string
 
-    if (provider === 'claude') {
+    if (apiFormat === 'claude') {
       // Anthropic API - 原生格式
-      // 支持 HAI 代理的路径格式
       const normalizedBase = baseUrl.replace(/\/$/, '')
       // 如果 base 已经包含 /anthropic，不重复添加
       if (normalizedBase.includes('/anthropic')) {
@@ -65,39 +64,10 @@ async function testEndpoint(
     } else {
       // OpenAI-compatible API
       const normalizedBase = baseUrl.replace(/\/$/, '')
-      // 如果 base 已经包含完整路径，不重复添加
-      if (normalizedBase.includes('/chat/completions')) {
-        url = normalizedBase
-      } else if (normalizedBase.includes('/anthropic')) {
-        // HAI 代理的 Anthropic 端点，转为 Anthropic 格式
-        url = `${normalizedBase}/v1/messages`
-        headers = {
-          'Content-Type': 'application/json',
-          'x-api-key': apiKey,
-          'anthropic-version': '2023-06-01'
-        }
-        body = JSON.stringify({
-          model: model || 'claude-3-5-sonnet-20241022',
-          messages: [{ role: 'user', content: 'Hi' }],
-          max_tokens: 5
-        })
-      } else {
-        url = `${normalizedBase}/v1/chat/completions`
-        headers = {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${apiKey}`
-        }
-        body = JSON.stringify({
-          model: model || 'gpt-3.5-turbo',
-          messages: [{ role: 'user', content: 'Hi' }],
-          max_tokens: 5,
-          temperature: 0
-        })
-      }
-    }
+      url = normalizedBase.includes('/chat/completions')
+        ? normalizedBase
+        : `${normalizedBase}/v1/chat/completions`
 
-    // 如果没有在上面的 else 分支设置 headers，使用默认的 OpenAI 格式
-    if (!headers) {
       headers = {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${apiKey}`
@@ -131,11 +101,11 @@ async function testEndpoint(
     const data = await res.json()
 
     // 检查响应格式（OpenAI 或 Claude）
-    const hasValidResponse = data.choices?.[0]?.message?.content !== undefined ||
-                            data.content?.[0]?.text !== undefined
+    const hasValidResponse = (data as any).choices?.[0]?.message?.content !== undefined ||
+                            (data as any).content?.[0]?.text !== undefined
 
     if (hasValidResponse) {
-      const responseModel = data.model || model
+      const responseModel = (data as any).model || model
       return {
         success: true,
         message: `${label}: 连接成功 (${latencyMs}ms, model: ${responseModel})`,
@@ -179,18 +149,21 @@ export function registerSettingsBridge(deps: BridgeDeps) {
     const tasks: Promise<TestResult>[] = []
 
     if (config.executorApiKey && config.executorBaseUrl) {
-      const apiFormat = config.executorApiFormat || 'openai'
+      const apiFormat = config.executorApiFormat || 'claude'
       tasks.push(testEndpoint(
         config.executorApiKey, config.executorBaseUrl,
-        config.executorModel || 'claude-3-5-sonnet-20241022', '执行模型',
+        config.executorModel || 'claude-3-5-sonnet-20241022',
+        `执行模型 (${config.executorProvider || 'claude'})`,
         apiFormat as 'openai' | 'claude'
       ))
     }
+
     if (config.routerApiKey && config.routerBaseUrl) {
       const apiFormat = config.routerApiFormat || 'openai'
       tasks.push(testEndpoint(
         config.routerApiKey, config.routerBaseUrl,
-        config.routerModel || 'gpt-3.5-turbo', '路由模型',
+        config.routerModel || 'gpt-3.5-turbo',
+        `路由模型 (${config.routerProvider || 'codeplan'})`,
         apiFormat as 'openai' | 'claude'
       ))
     }

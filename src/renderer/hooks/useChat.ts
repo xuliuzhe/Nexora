@@ -5,8 +5,9 @@ import { IPC } from '../../shared/ipcChannels'
 import type { ChatMessage, ChatEvent, StatusContent } from '../../main/chat/types'
 
 export function useChat(roomId: string | undefined) {
+  // Pass args as array so useIpc can spread them correctly
   const { data: history, loading } = useIpc<ChatMessage[]>(
-    IPC.CHAT_HISTORY,
+    roomId ? IPC.CHAT_HISTORY : (null as any),
     roomId ? [roomId, 100] : undefined
   )
   const [liveMessages, setLiveMessages] = useState<ChatMessage[]>([])

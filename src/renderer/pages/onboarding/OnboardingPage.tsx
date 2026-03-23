@@ -1,4 +1,4 @@
-import { Steps, Card, Form, Input, Button, Result, Space, Message } from '@arco-design/web-react'
+import { Steps, Card, Form, Input, Button, Result, Space } from '@arco-design/web-react'
 import { IPC } from '../../../shared/ipcChannels'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
@@ -43,7 +43,7 @@ export default function OnboardingPage() {
     try {
       const values = await userForm.validate()
       await window.electronAPI.invoke(IPC.USER_CREATE, values.name)
-      Message.success('用户创建成功')
+      alert('✅ 用户创建成功')
       setStep(3)
     } catch { /* validation */ }
   }

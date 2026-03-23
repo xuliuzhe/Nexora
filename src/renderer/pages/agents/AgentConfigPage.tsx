@@ -1,4 +1,4 @@
-import { Card, Form, Input, Select, Button, Switch, Space, Message, Modal } from '@arco-design/web-react'
+import { Card, Form, Input, Select, Button, Switch, Space, Modal } from '@arco-design/web-react'
 import { IconDelete } from '@arco-design/web-react/icon'
 import { useParams, useNavigate } from 'react-router'
 import { useIpc } from '../../hooks'
@@ -19,7 +19,7 @@ export default function AgentConfigPage() {
     try {
       const values = await form.validate()
       await window.electronAPI.invoke(IPC.AGENT_CONFIG_UPDATE, id, values)
-      Message.success('保存成功')
+      alert('✅ 保存成功')
       refresh()
     } catch { /* validation */ }
   }
@@ -30,7 +30,7 @@ export default function AgentConfigPage() {
       content: '确定要删除此 Agent 配置吗？',
       onOk: async () => {
         await window.electronAPI.invoke(IPC.AGENT_CONFIG_DELETE, id)
-        Message.success('已删除')
+        alert('✅ 已删除')
         navigate('/agents')
       }
     })

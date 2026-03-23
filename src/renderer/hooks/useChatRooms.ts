@@ -3,8 +3,9 @@ import { IPC } from '../../shared/ipcChannels'
 import type { ChatRoom } from '../../main/chat/types'
 
 export function useChatRooms(userId: string | undefined, workspaceId: string | undefined) {
+  // Pass args as array so useIpc can spread them correctly
   const { data, error, loading, refresh } = useIpc<ChatRoom[]>(
-    IPC.CHAT_ROOM_LIST,
+    userId && workspaceId ? IPC.CHAT_ROOM_LIST : (null as any),
     userId && workspaceId ? [userId, workspaceId] : undefined
   )
 

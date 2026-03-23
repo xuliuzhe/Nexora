@@ -1,4 +1,4 @@
-import { Tabs, Descriptions, Card, Table, Button, Space, Tag, Message, Empty, Input, Modal } from '@arco-design/web-react'
+import { Tabs, Descriptions, Card, Table, Button, Space, Tag, Empty, Input, Modal } from '@arco-design/web-react'
 import { IconDelete, IconPlus } from '@arco-design/web-react/icon'
 import { useParams } from 'react-router'
 import { useIpc } from '../../hooks'
@@ -19,14 +19,14 @@ export default function UserDetailPage() {
 
   const handleDeleteMemory = async (memoryId: string) => {
     await window.electronAPI.invoke(IPC.MEMORY_DELETE, memoryId)
-    Message.success('记忆已删除')
+    alert('✅ 记忆已删除')
     refresh()
   }
 
   const handleCreateWorkspace = async () => {
     if (!wsName.trim()) return
     await window.electronAPI.invoke(IPC.WORKSPACE_CREATE, { userId: id, name: wsName.trim() })
-    Message.success('工作区已创建')
+    alert('✅ 工作区已创建')
     setWsName('')
     setWsModalVisible(false)
     refresh()
@@ -35,10 +35,10 @@ export default function UserDetailPage() {
   const handleDeleteWorkspace = async (wsId: string) => {
     const result = await window.electronAPI.invoke(IPC.WORKSPACE_DELETE, wsId) as { success: boolean; error?: string }
     if (result.success) {
-      Message.success('工作区已删除')
+      alert('✅ 工作区已删除')
       refresh()
     } else {
-      Message.error(result.error || '删除失败')
+      alert(`❌ ${result.error || '删除失败'}`)
     }
   }
 
@@ -71,7 +71,7 @@ export default function UserDetailPage() {
                 <Button size="small" type="text" status="danger"
                   onClick={async () => {
                     await window.electronAPI.invoke(IPC.USER_UNBIND_CHANNEL, r.id)
-                    Message.success('已解绑')
+                    alert('✅ 已解绑')
                     refresh()
                   }}>
                   解绑

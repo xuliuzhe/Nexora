@@ -1,4 +1,4 @@
-import { Table, Card, Tag, Typography, Empty, Button, Input, Modal, Message, Space } from '@arco-design/web-react'
+import { Table, Card, Tag, Typography, Empty, Button, Input, Modal, Space } from '@arco-design/web-react'
 import { IconPlus, IconDelete } from '@arco-design/web-react/icon'
 import { useIpc } from '../../hooks'
 import { IPC } from '../../../shared/ipcChannels'
@@ -115,10 +115,10 @@ export default function WorkspacesPage() {
   const handleDeleteWorkspace = async (wsId: string) => {
     const result = await window.electronAPI.invoke(IPC.WORKSPACE_DELETE, wsId) as { success: boolean; error?: string }
     if (result.success) {
-      Message.success('工作区已删除')
+      alert('✅ 工作区已删除')
       refresh()
     } else {
-      Message.error(result.error || '删除失败')
+      alert(`❌ ${result.error || '删除失败'}`)
     }
   }
 

@@ -9,6 +9,8 @@ import { createConversationRepo } from './database/repositories/conversationRepo
 import { createMessageRepo } from './database/repositories/messageRepo'
 import { createWorkspaceRepo } from './database/repositories/workspaceRepo'
 import { createDualClients } from './llm/ClientFactory'
+import { resolveModelConfig } from './llm/ConfigResolver'
+import type { LLMClientConfig } from './llm/types'
 import { CostTracker } from './llm/CostTracker'
 import { ChannelManager } from './channel/ChannelManager'
 import { SessionManager } from './channel/SessionManager'
@@ -41,8 +43,8 @@ const log = createChildLogger('bootstrap')
 export interface AppConfig {
   dbPath: string
   llm: {
-    router: { provider: string; apiKeys: string[]; baseUrl: string; defaultModel: string }
-    executor: { provider: string; apiKeys: string[]; baseUrl: string; defaultModel: string }
+    router: Partial<LLMClientConfig>
+    executor: Partial<LLMClientConfig>
   }
   channels: Array<{ name: string; enabled: boolean; config: Record<string, unknown> }>
   workerPoolSize?: number
@@ -67,8 +69,9 @@ export async function bootstrap(config: AppConfig) {
   }
   log.info('Database initialized')
 
-  // 2. LLM clients (dual: cheap router + strong executor)
-  const { routerClient, executorClient } = createDualClients(config.llm as any)
+  // 2. LLM clients (dual: cheap router + strong executor) with auto-fallback
+  const resolvedConfig = resolveModelConfig(config.llm)
+  const { routerClient, executorClient } = createDualClients(resolvedConfig)
   const costTracker = new CostTracker()
   log.info('LLM clients created')
 
@@ -81,10 +84,10 @@ export async function bootstrap(config: AppConfig) {
 
   // 3. Worker thread pool
   const workerPool = new WorkerPool(config.workerPoolSize ?? 3, {
-    provider: config.llm.executor.provider,
-    apiKeys: config.llm.executor.apiKeys,
-    baseUrl: config.llm.executor.baseUrl,
-    model: config.llm.executor.defaultModel
+    provider: resolvedConfig.executor.provider,
+    apiKeys: resolvedConfig.executor.apiKeys,
+    baseUrl: resolvedConfig.executor.baseUrl,
+    model: resolvedConfig.executor.defaultModel
   }, undefined, toolRegistry)
   workerPool.start()
   log.info('Worker pool started')
