@@ -647,6 +647,8 @@ Worker 失败 → 重试 2 次 → Manager 处理 → 换人/降级 → Director
 
 ## 8. 监控与日志
 
+### 8.1 数据库增强
+
 复用现有 `task_logs` 表，增加层级信息：
 
 ```sql
@@ -655,7 +657,76 @@ ALTER TABLE task_logs ADD COLUMN agent_layer TEXT;      -- 'director'|'manager'|
 ALTER TABLE task_logs ADD COLUMN plan_step_id TEXT;     -- 对应 TaskPlan 中的步骤 ID
 ```
 
-前端 TaskLogs 页面增强：
+### 8.2 Agent 架构可视化页面（前端）
+
+在 Nexora 前端新增 **Agent Topology** 页面（路由 `/agent-topology`），以交互式架构图实时展示 Agent 层级和运行状态。
+
+**页面结构**：
+
+```
+┌─────────────────────────────────────────────────┐
+│  Agent Topology                          [刷新]  │
+├─────────────────────────────────────────────────┤
+│                                                  │
+│  ┌─ Layer 1 ───────────────────────────────────┐│
+│  │         [👔 DirectorAgent]                  ││
+│  │          status: idle | planning | monitoring││
+│  └─────────────────┬───────────────────────────┘│
+│                    │                             │
+│  ┌─ Layer 2 ───────┼───────────────────────────┐│
+│  │  [🔬Research] [💻Dev] [📝Content] [📊Data] ││
+│  │  各经理实时状态 + 横向协作连线               ││
+│  └──┬──────────┬──────────┬──────────┬─────────┘│
+│     │          │          │          │           │
+│  ┌─ Layer 3 ──┼──────────┼──────────┼──────────┐│
+│  │  各部门员工卡片，按经理分组                   ││
+│  │  显示当前任务 + 工具调用 + 耗时               ││
+│  └──────────────────────────────────────────────┘│
+│                                                  │
+│  ┌─ 详情面板（点击 Agent 展开）─────────────────┐│
+│  │  名称 / 层级 / 职责 / Skills / 工具          ││
+│  │  当前任务 / 历史任务 / Token 消耗统计         ││
+│  │  上下级关系 / 协作记录                        ││
+│  └──────────────────────────────────────────────┘│
+└─────────────────────────────────────────────────┘
+```
+
+**核心组件**：
+
+| 组件 | 文件 | 说明 |
+|------|------|------|
+| AgentTopologyPage | `src/renderer/pages/AgentTopology/index.tsx` | 页面容器，布局三层 |
+| AgentNode | `src/renderer/pages/AgentTopology/AgentNode.tsx` | 单个 Agent 卡片，显示状态指示灯 |
+| LayerGroup | `src/renderer/pages/AgentTopology/LayerGroup.tsx` | 层级分组容器 |
+| ConnectionLines | `src/renderer/pages/AgentTopology/ConnectionLines.tsx` | 层级间连线和横向协作连线（SVG） |
+| AgentDetailPanel | `src/renderer/pages/AgentTopology/AgentDetailPanel.tsx` | 右侧/底部详情面板 |
+
+**Agent 状态指示**：
+
+| 状态 | 颜色 | 含义 |
+|------|------|------|
+| idle | 灰色 | 空闲，无任务 |
+| working | 绿色脉冲 | 正在执行任务 |
+| waiting | 黄色 | 等待依赖步骤完成 |
+| collaborating | 紫色 | 正在与其他经理协作 |
+| error | 红色 | 执行失败 |
+
+**数据来源**：通过 IPC 事件实时推送。AgentBus 上的所有事件（task.assign, task.report, collab.request 等）通过 Bridge 转发到渲染进程。
+
+```typescript
+// 新增 IPC 通道
+AGENT_TOPOLOGY_STATE    // 获取当前所有 Agent 的状态快照
+AGENT_TOPOLOGY_DETAIL   // 获取单个 Agent 的详情（含历史任务、token 统计）
+
+// 新增 IPC 事件（实时推送）
+EVENT_AGENT_STATUS_CHANGE  // Agent 状态变化
+EVENT_TASK_FLOW_UPDATE     // 任务在层级间流转
+EVENT_COLLAB_UPDATE        // 经理间协作事件
+```
+
+### 8.3 TaskLogs 页面增强
+
+现有 TaskLogs 页面增加：
 - 树形展示：总监任务 → 经理子任务 → 员工工作项
 - 实时状态：进行中 / 成功 / 失败 / 重试中
 - 耗时统计：每层执行时长、token 消耗
@@ -664,7 +735,7 @@ ALTER TABLE task_logs ADD COLUMN plan_step_id TEXT;     -- 对应 TaskPlan 中�
 
 ## 9. 文件结构变更
 
-### 9.1 新增文件（约 22 个）
+### 9.1 新增文件（约 27 个）
 
 ```
 src/main/
@@ -698,6 +769,13 @@ src/main/
     MemoryExtractor.ts        # 自动事实提取
     MemoryUpdateQueue.ts      # 去抖队列
     AgentMemory.ts            # Agent 级记忆
+
+src/renderer/pages/AgentTopology/  # Agent 架构可视化页面
+  index.tsx                   # 页面容器
+  AgentNode.tsx               # Agent 卡片组件
+  LayerGroup.tsx              # 层级分组容器
+  ConnectionLines.tsx         # SVG 连线
+  AgentDetailPanel.tsx        # 详情面板
 
 skills/                       # 项目根新增目录
   builtin/                    # 8 个内置 Skills
@@ -747,5 +825,7 @@ skills/                       # 项目根新增目录
 
 **Phase 4 — 完善**
 - 错误处理和容错机制
+- 新增 4 个 WorkerAgent（TestAgent、DesignAgent、ETLAgent、VizAgent）
+- Agent Topology 可视化页面（前端）
 - 监控和日志增强
 - 前端 TaskLogs 树形展示
