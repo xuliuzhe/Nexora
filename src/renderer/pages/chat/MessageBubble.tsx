@@ -1,6 +1,11 @@
 import { Tag, Typography, Collapse } from '@arco-design/web-react'
 import { IconCheck, IconClose, IconTool, IconLoading, IconRobot } from '@arco-design/web-react/icon'
 import type { ChatMessage, TextContent, ToolCallContent, ToolResultContent, StatusContent } from '../../../main/chat/types'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import rehypeHighlight from 'rehype-highlight'
+import 'highlight.js/styles/github.css'
+import './markdown.css'
 
 export function MessageBubble({ message }: { message: ChatMessage }) {
   const { role, contentType, agentName } = message
@@ -88,9 +93,9 @@ export function MessageBubble({ message }: { message: ChatMessage }) {
           fontSize: 15,
           lineHeight: 1.6,
         }}>
-          <Typography.Text style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+          <div style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
             {c.text}
-          </Typography.Text>
+          </div>
         </div>
       </div>
     )
@@ -123,9 +128,14 @@ export function MessageBubble({ message }: { message: ChatMessage }) {
             lineHeight: 1.6,
             maxWidth: '85%',
           }}>
-            <Typography.Text style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-              {c.text}
-            </Typography.Text>
+            <div className="markdown-content">
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                rehypePlugins={[rehypeHighlight]}
+              >
+                {c.text}
+              </ReactMarkdown>
+            </div>
           </div>
         </div>
       </div>
