@@ -25,23 +25,40 @@
 
 ## 2. 三层架构与角色职责
 
-### 2.1 类继承结构
+### 2.1 类继承结构与现有代码的关系
+
+**BaseAgent 由现有 SubAgent 重命名而来**。SubAgent 当前承载的核心执行逻辑（LLM 循环调用、工具执行、消息构建）保留在 BaseAgent 中。现有 SubAgent 类标记为 deprecated 并转为 BaseAgent 的 type alias，确保渐进迁移。
+
+**DirectorAgent 完全替代 CoordinatorAgent**。CoordinatorAgent 当前的职责拆分如下：
+- IntentClassifier → 保留在 DirectorAgent 中
+- TaskDispatcher → 被 TaskPlanner 替代（功能升级：从单层分派到多步计划）
+- TaskCollector → 被 PlanExecutor 的结果汇总逻辑替代
+- ConcurrencyLimiter → 保留在 DirectorAgent 中，经理层也各有一个
+- WorkerPool 管理 → 保留在 DirectorAgent 中
+- `handleMessage` 签名 → DirectorAgent 保持相同的公开接口，下游消费者（ChatService、SessionManager）无需修改
+- activeTasks 取消 → 保留
 
 ```
-BaseAgent（抽象基类）
+BaseAgent（由 SubAgent 重命名，保留 LLM 循环 + 工具执行逻辑）
   ├─ name, config, skills[], tools[]
   ├─ execute(task, context): AgentTaskResult
+  ├─ executeLLMLoop(messages, tools): 现有 SubAgent 的核心 LLM 循环
   └─ getSystemPrompt(): string
 
-├── DirectorAgent extends BaseAgent
+├── DirectorAgent extends BaseAgent（替代 CoordinatorAgent）
 │     ├─ managers: Map<string, ManagerAgent>
-│     ├─ planner: TaskPlanner
-│     ├─ classifier: IntentClassifier
+│     ├─ planner: TaskPlanner（替代 TaskDispatcher）
+│     ├─ planExecutor: PlanExecutor（替代 TaskCollector）
+│     ├─ classifier: IntentClassifier（保留）
+│     ├─ limiter: ConcurrencyLimiter（保留）
+│     ├─ workerPool: WorkerPool（保留）
+│     ├─ handleMessage(msg, ctx): 保持与 CoordinatorAgent 相同签名
 │     └─ executeWithPlan(task): 拆解 → 分配 → 监控 → 汇总
 
 ├── ManagerAgent extends BaseAgent
 │     ├─ workers: Map<string, WorkerAgent>
 │     ├─ director: DirectorAgent（上级引用）
+│     ├─ limiter: ConcurrencyLimiter（管理下属并发）
 │     ├─ delegateToWorker(subTask, worker)
 │     └─ requestCollaboration(peer, request)
 
@@ -51,9 +68,17 @@ BaseAgent（抽象基类）
       └─ execute(): 调用 LLM + Tools 完成具体工作
 ```
 
+**迁移策略**：增量迁移，非大爆炸替换。
+1. 先创建 BaseAgent（从 SubAgent 提取），SubAgent 变为 BaseAgent 的 alias
+2. 创建 DirectorAgent，内部先代理到 CoordinatorAgent 的现有逻辑
+3. 逐步将 CoordinatorAgent 的职责迁移到 DirectorAgent
+4. 现有 4 个 SubAgent（Coding、Research、File、Summary）先改造为 WorkerAgent
+5. 新增 4 个 Manager，将现有 Worker 挂载到对应 Manager 下
+6. 最后删除 CoordinatorAgent 和 SubAgent（保留 deprecated alias 一个版本）
+
 ### 2.2 Layer 1 — DirectorAgent（总监层）
 
-**继承自**：现有 CoordinatorAgent 的逻辑提取到 BaseAgent 后，DirectorAgent 在其基础上扩展。
+**替代**：现有 CoordinatorAgent。保持 `handleMessage(msg, ctx)` 公开接口不变，下游消费者（`ChatService`、`SessionManager`、`bootstrap.ts` 中的 `coordinatorFactory`）仅需将类型从 CoordinatorAgent 改为 DirectorAgent。
 
 **职责**：
 - 理解用户意图（IntentClassifier）
@@ -122,9 +147,38 @@ BaseAgent（抽象基类）
 
 ### 3.2 AgentBus 扩展
 
-在现有 AgentBus（EventEmitter）上新增：
+在现有 AgentBus（EventEmitter）上新增**层级拓扑注册**和**定向订阅**：
 
 ```typescript
+// AgentBus 新增层级拓扑管理
+interface AgentRelation {
+  name: string
+  layer: 'director' | 'manager' | 'worker'
+  superior?: string    // 上级 Agent name
+  subordinates: string[] // 下级 Agent names
+  peers: string[]      // 同级 Agent names
+}
+
+class AgentBus {
+  // 现有能力保留...
+
+  // 新增：层级拓扑注册（bootstrap 阶段由 DirectorAgent 调用）
+  registerHierarchy(relations: AgentRelation[]): void
+
+  // 新增：定向订阅（内部通过 relations 查表过滤消息来源）
+  onFromSuperior(agentName: string, handler: EventHandler): void
+  onFromSubordinate(agentName: string, handler: EventHandler): void
+  onFromPeer(agentName: string, handler: EventHandler): void
+  broadcast(event: string, data: any): void
+}
+
+// 注册时机：bootstrap.ts 中创建 DirectorAgent 后
+bus.registerHierarchy([
+  { name: 'director', layer: 'director', subordinates: ['research_mgr', 'dev_mgr', 'content_mgr', 'data_mgr'], peers: [] },
+  { name: 'research_mgr', layer: 'manager', superior: 'director', subordinates: ['search_agent', 'analyst_agent'], peers: ['dev_mgr', 'content_mgr', 'data_mgr'] },
+  // ...其余 Agent
+])
+
 // 新增事件类型
 type AgentBusEvent =
   | 'task.assign'       // 上级→下级：分配任务
@@ -134,17 +188,16 @@ type AgentBusEvent =
   | 'collab.response'   // 经理→经理：协作结果
   | 'broadcast.context' // 总监→全体：上下文更新
   | 'broadcast.cancel'  // 总监→全体：取消任务
-
-// 新增订阅维度
-bus.onFromSuperior(agentName, handler)    // 只听上级消息
-bus.onFromSubordinate(agentName, handler) // 只听下级消息
-bus.onFromPeer(agentName, handler)        // 只听同级消息
-bus.broadcast(event, data)                // 全局广播
 ```
 
 ### 3.3 横向协作流程
 
-经理之间的协作不需要经过总监审批，但总监能监听到协作事件：
+经理之间的协作不需要经过总监审批，但总监能监听到协作事件。
+
+**协作防护机制**：
+- **最大协作链长度**：单次任务内经理间协作最多 3 次（A→B→C，防止循环）
+- **协作超时**：单次协作请求超时 2 分钟
+- **防循环**：协作请求携带 `originManager` 字段，收到来自自己发起链的请求时拒绝
 
 ```
 ResearchMgr ──collab.request──▶ DataMgr
@@ -267,7 +320,14 @@ System Prompt 构建顺序：
 4. + 用户记忆（过滤相关的事实）
 ```
 
-注入预算：最多 2000 tokens（可配置）。
+注入预算：Skills 和记忆**各自独立**计算预算。
+
+| 注入内容 | 预算上限 | 截断策略 |
+|----------|---------|---------|
+| Skills 内容 | 1500 tokens | 按 Skill 优先级截断，保留最相关的完整 Skill，不截断单个 Skill 到一半 |
+| Agent 记忆 | 500 tokens | 按时间新旧截断 |
+| 用户记忆 | 500 tokens | 按置信度从高到低截断 |
+| **总计** | **最多 2500 tokens** | — |
 
 ### 4.5 持久化
 
@@ -350,7 +410,7 @@ System Prompt:
   4. + 用户记忆（过滤相关的）
 ```
 
-注入预算：最多 2000 tokens。优先级：Agent 记忆 > 高置信度用户记忆 > 低置信度。
+注入预算：最多 2500 tokens（Skills 1500 + Agent 记忆 500 + 用户记忆 500，各自独立计算，均可配置）。优先级：Agent 记忆 > 高置信度用户记忆 > 低置信度。
 
 ### 5.4 数据库 Schema 变更
 
@@ -377,9 +437,39 @@ CREATE TABLE agent_memories (
 
 ## 6. TaskPlanner 执行引擎
 
-### 6.1 TaskPlan 数据结构
+### 6.1 TaskPlanner 接口
+
+TaskPlanner **替代现有 TaskDispatcher**。TaskDispatcher 当前使用 LLM 做单层任务拆分和分配，TaskPlanner 将其升级为多步计划生成。现有 TaskCollector 的结果汇总逻辑被合并到 PlanExecutor 中。
 
 ```typescript
+class TaskPlanner {
+  constructor(
+    private llmClient: LLMClient,  // Router LLM（便宜模型）
+    private managers: Map<string, ManagerAgent>
+  ) {}
+
+  /**
+   * 使用 LLM 将用户请求拆解为可执行的任务计划。
+   * LLM 会收到：可用经理列表（含各经理职责描述）+ 用户请求。
+   * 返回结构化的 TaskPlan（JSON mode）。
+   */
+  async createPlan(
+    userRequest: string,
+    context: AgentContext
+  ): Promise<TaskPlan>
+
+  /**
+   * 当某步骤失败时，重新规划剩余步骤。
+   * 传入已完成步骤的结果和失败信息，LLM 生成新的计划。
+   */
+  async replan(
+    originalPlan: TaskPlan,
+    completedResults: Map<string, StepResult>,
+    failedStep: TaskStep,
+    failureReason: string
+  ): Promise<TaskPlan>
+}
+
 interface TaskPlan {
   goal: string           // 最终目标
   steps: TaskStep[]      // 执行步骤
@@ -397,14 +487,82 @@ interface TaskStep {
 
 ### 6.2 PlanExecutor 调度逻辑
 
+PlanExecutor 是 DirectorAgent 的内嵌组件，负责按依赖关系调度任务步骤的执行。它**替代现有 CoordinatorAgent 的 `executeTasksTopological` 方法**，将其从单层拓扑排序升级为多层任务树调度。
+
 ```typescript
+interface StepResult {
+  stepId: string
+  status: 'completed' | 'failed'
+  output: string
+  agentName: string
+  durationMs: number
+  tokenUsage: { prompt: number; completion: number }
+}
+
+interface PlanResult {
+  goal: string
+  status: 'completed' | 'partial' | 'failed'
+  stepResults: StepResult[]
+  totalDurationMs: number
+  totalTokenUsage: { prompt: number; completion: number }
+}
+
 class PlanExecutor {
+  constructor(
+    private director: DirectorAgent,
+    private bus: AgentBus
+  ) {}
+
   async execute(plan: TaskPlan): Promise<PlanResult> {
-    // 1. 拓扑排序，找出可并行的步骤
-    // 2. 并行执行无依赖的步骤
-    // 3. 步骤完成后，解锁依赖它的后续步骤
-    // 4. 重复直到所有步骤完成
-    // 5. 汇总所有结果
+    const results = new Map<string, StepResult>()
+    const pending = new Set(plan.steps.map(s => s.id))
+
+    while (pending.size > 0) {
+      // 1. 找出所有依赖已满足的步骤
+      const ready = plan.steps.filter(s =>
+        pending.has(s.id) &&
+        s.dependsOn.every(dep => results.has(dep))
+      )
+
+      if (ready.length === 0 && pending.size > 0) {
+        // 死锁检测：有待执行步骤但没有可执行的
+        break
+      }
+
+      // 2. 并行分配给对应经理
+      const executions = ready.map(step =>
+        this.assignToManager(step, results)
+      )
+      const stepResults = await Promise.allSettled(executions)
+
+      // 3. 处理结果
+      for (let i = 0; i < ready.length; i++) {
+        const step = ready[i]
+        const result = stepResults[i]
+
+        if (result.status === 'fulfilled') {
+          results.set(step.id, result.value)
+          pending.delete(step.id)
+        } else {
+          // 步骤失败 → 触发容错（Section 7）
+          const recovery = await this.handleStepFailure(
+            plan, step, result.reason, results
+          )
+          if (recovery === 'replan') {
+            // TaskPlanner.replan() 生成新计划，重新开始
+            return this.execute(
+              await this.director.planner.replan(plan, results, step, result.reason)
+            )
+          }
+          // skip: 标记失败，继续后续步骤
+          results.set(step.id, { stepId: step.id, status: 'failed', ... })
+          pending.delete(step.id)
+        }
+      }
+    }
+
+    // 4. 汇总结果
+    return this.aggregateResults(plan, results)
   }
 }
 ```
@@ -497,12 +655,14 @@ skills/                       # 项目根新增目录
   custom/                     # 用户自定义
 ```
 
-### 9.2 修改文件（约 8 个）
+### 9.2 修改文件（约 11 个）
 
-- `src/main/agent/AgentBus.ts` — 增加层级通信事件和订阅维度
+- `src/main/agent/AgentBus.ts` — 增加层级拓扑注册和定向订阅
 - `src/main/agent/AgentRegistry.ts` — 支持层级注册
 - `src/main/agent/IntentClassifier.ts` — 适配经理层级
-- `src/main/bootstrap.ts` — 初始化三层 Agent 树
+- `src/main/bootstrap.ts` — 重写 Agent 初始化（CoordinatorAgent → DirectorAgent + 4 Manager + 8 Worker 树）
+- `src/main/chat/ChatService.ts` — 将 CoordinatorAgent 类型改为 DirectorAgent
+- `src/main/channel/SessionManager.ts` — 将 CoordinatorAgent 类型改为 DirectorAgent
 - `src/main/memory/LongTermMemory.ts` — 增加置信度字段
 - `src/main/memory/ShortTermMemory.ts` — 增加摘要压缩
 - `src/main/memory/MemoryRetriever.ts` — 整合三层记忆
@@ -516,10 +676,15 @@ skills/                       # 项目根新增目录
 建议分阶段实现：
 
 **Phase 1 — 基础层级**（核心）
-- BaseAgent、DirectorAgent、ManagerAgent、WorkerAgent 类
-- AgentBus 层级通信扩展
+- BaseAgent（从 SubAgent 重构）、DirectorAgent、ManagerAgent、WorkerAgent 类
+- AgentBus 层级通信扩展（含拓扑注册）
 - TaskPlanner + PlanExecutor
 - 数据库迁移
+- 迁移现有 4 个 SubAgent（Coding、Research、File、Summary）为 WorkerAgent
+- 新增 4 个 ManagerAgent，挂载现有 Worker
+- 注意：新增的 4 个 WorkerAgent（TestAgent、DesignAgent、ETLAgent、VizAgent）延到 Phase 4
+
+**WorkerPool 集成说明**：WorkerAgent 默认在主线程执行（通过 ConcurrencyLimiter 控制并发）。WorkerPool 线程池执行作为可选优化保留：ManagerAgent 可通过 `execution: 'worker'` 配置将特定 WorkerAgent 分配到 WorkerPool。Worker ↔ Manager 跨线程通信复用现有 WorkerProtocol。
 
 **Phase 2 — Skills 系统**
 - SkillLoader、SKILL.md 解析
