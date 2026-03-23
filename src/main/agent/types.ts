@@ -61,6 +61,13 @@ export type AgentEventType =
   | 'task.cancelled'
   | 'collaboration.request'
   | 'collaboration.response'
+  | 'task.assign'
+  | 'task.report'
+  | 'collab.request'
+  | 'collab.data'
+  | 'collab.response'
+  | 'broadcast.context'
+  | 'broadcast.cancel'
 
 export interface AgentEvent {
   type: AgentEventType
@@ -68,6 +75,10 @@ export interface AgentEvent {
   taskId: string
   data: unknown
   timestamp: number
+  /** 发送方 Agent 名称 */
+  source?: string
+  /** 接收方（'*' 表示广播） */
+  target?: string
 }
 
 export type ToolExecutorFn = (
