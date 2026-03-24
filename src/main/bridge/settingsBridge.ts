@@ -138,6 +138,9 @@ export function registerSettingsBridge(deps: BridgeDeps) {
     if (settings.channels) {
       store.set('channels', settings.channels)
     }
+    if (settings.agentWorkspacePath !== undefined) {
+      store.set('agentWorkspacePath', settings.agentWorkspacePath)
+    }
     return { success: true }
   })
 

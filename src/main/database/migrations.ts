@@ -44,6 +44,9 @@ export function runMigrations(db: Database.Database): void {
     if (currentVersion < 8) {
       migrateV7ToV8(db)
     }
+    if (currentVersion < 9) {
+      migrateV8ToV9(db)
+    }
   }
 }
 
@@ -610,4 +613,32 @@ function migrateV7ToV8(db: Database.Database): void {
 
   migrate()
   log.info('Migration v7 → v8 completed')
+}
+
+function migrateV8ToV9(db: Database.Database): void {
+  log.info('Running migration v8 → v9: Adding agent profile fields')
+
+  const migrate = db.transaction(() => {
+    // 1. Add personality_json column for personality traits
+    db.exec(`ALTER TABLE agents ADD COLUMN personality_json TEXT`)
+
+    // 2. Add source column to track where agent config comes from
+    db.exec(`ALTER TABLE agents ADD COLUMN source TEXT DEFAULT 'builtin'`)
+
+    // 3. Add file_path column for profile.md location
+    db.exec(`ALTER TABLE agents ADD COLUMN file_path TEXT`)
+
+    // 4. Add superior_name column for hierarchy
+    db.exec(`ALTER TABLE agents ADD COLUMN superior_name TEXT`)
+
+    // 5. Create indexes for name and source lookups
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_agents_name ON agents(name)`)
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_agents_source ON agents(source)`)
+
+    // 6. Update schema version
+    db.prepare('UPDATE schema_version SET version = 9').run()
+  })
+
+  migrate()
+  log.info('Migration v8 → v9 completed')
 }

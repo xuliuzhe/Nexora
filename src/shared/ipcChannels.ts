@@ -46,6 +46,13 @@ export const IPC = {
   AGENT_SKILLS_UNBIND: 'agent:skills:unbind',
   AGENT_SKILLS_LIST: 'agent:skills:list',
 
+  // Agent Profile
+  AGENT_PROFILE_RELOAD: 'agent:profile:reload',
+  AGENT_PROFILE_SCAFFOLD: 'agent:profile:scaffold',
+  AGENT_PROFILE_EXPORT: 'agent:profile:export',
+  AGENT_PROFILE_STATUS: 'agent:profile:status',
+  AGENT_PROFILE_OPEN_DIR: 'agent:profile:open-dir',
+
   // Conversation
   CONV_LIST: 'conv:list',
   CONV_MESSAGES: 'conv:messages',

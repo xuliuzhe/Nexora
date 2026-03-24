@@ -61,12 +61,18 @@ import { createTraceRepo } from './database/repositories/traceRepo'
 import { createSpanRepo } from './database/repositories/spanRepo'
 import { TraceLogger } from './log/TraceLogger'
 import { registerTraceBridge } from './bridge/traceBridge'
+import { AgentProfileLoader } from './agent/AgentProfileLoader'
+import { AgentProfileSync } from './agent/AgentProfileSync'
+import { AgentProfileScaffolder } from './agent/AgentProfileScaffolder'
+import { AgentProfileWriter } from './agent/AgentProfileWriter'
+import { registerAgentProfileBridge } from './bridge/agentProfileBridge'
 
 const log = createChildLogger('bootstrap')
 
 export interface AppConfig {
   dbPath: string
   skillsPath?: string
+  agentWorkspacePath?: string
   llm: {
     router: Partial<LLMClientConfig>
     executor: Partial<LLMClientConfig>
@@ -231,6 +237,27 @@ export async function bootstrap(config: AppConfig) {
   toolRegistry.register(new ProposeSkillUpdateTool(skillRepo, skillProposalRepo))
   log.info({ tools: toolRegistry.list() }, 'Tool registry initialized')
 
+  // 5.7 Agent Profile system
+  const agentWorkspacePath = config.agentWorkspacePath ?? path.join(__dirname, '..', 'agent-workspace')
+  const profileLoader = new AgentProfileLoader(agentWorkspacePath)
+  const profileSync = new AgentProfileSync(agentRepo, skillRepo, agentSkillRepo)
+  const profileScaffolder = new AgentProfileScaffolder(agentWorkspacePath)
+  const profileWriter = new AgentProfileWriter()
+
+  if (!profileScaffolder.isInitialized()) {
+    log.info('Agent profile directory not found, scaffolding from builtin hierarchy...')
+    profileScaffolder.scaffoldFromBuiltinHierarchy()
+  }
+
+  const agentProfiles = profileLoader.loadAll()
+  if (agentProfiles.length > 0) {
+    const syncResult = profileSync.syncAll(agentProfiles)
+    log.info(
+      { created: syncResult.created, updated: syncResult.updated, skills: syncResult.localSkillsSynced, errors: syncResult.errors.length },
+      'Agent profiles synced from files'
+    )
+  }
+
   // 6. Channel system (workspace-aware)
   const sessionManager = new SessionManager(repos.userChannel, repos.workspace, directorFactory)
   const channelManager = new ChannelManager(
@@ -251,6 +278,10 @@ export async function bootstrap(config: AppConfig) {
   })
   registerSkillBridge({ skillRepo, skillVersionRepo, skillProposalRepo, skillLoader })
   registerTraceBridge({ traceRepo, spanRepo, traceLogger })
+  registerAgentProfileBridge({
+    profileLoader, profileSync, profileScaffolder, profileWriter,
+    agentRepo, skillRepo, agentSkillRepo, rootPath: agentWorkspacePath,
+  })
   log.info('IPC bridges registered')
 
   log.info('Nexora started successfully')

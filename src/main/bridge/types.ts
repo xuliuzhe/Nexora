@@ -60,6 +60,7 @@ export interface AgentConfigRepo {
 export interface AgentRepo {
   create(data: any): any
   getById(id: string): any
+  getByName(name: string, workspaceId?: string): any
   listAll(workspaceId?: string): any[]
   listActive(workspaceId?: string): any[]
   update(id: string, data: any): void

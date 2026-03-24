@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Tabs, Card, Form, Input, Button, Space, Descriptions, Select } from '@arco-design/web-react'
+import { Tabs, Card, Form, Input, Button, Space, Descriptions, Select, Message } from '@arco-design/web-react'
 import { useIpc } from '../../hooks'
 import { IPC } from '../../../shared/ipcChannels'
 import { LoadingState, ErrorState } from '../../components'
@@ -7,9 +7,11 @@ import { LoadingState, ErrorState } from '../../components'
 export default function SettingsPage() {
   const { data: settings, loading, error, refresh } = useIpc<any>(IPC.SETTINGS_GET)
   const { data: health } = useIpc<any>(IPC.HEALTH_CHECK, undefined, { refreshInterval: 30000 })
+  const { data: profileStatus, refresh: refreshProfileStatus } = useIpc<any>(IPC.AGENT_PROFILE_STATUS)
   const [llmForm] = Form.useForm()
   const [channelForm] = Form.useForm()
   const [testing, setTesting] = useState(false)
+  const [profileLoading, setProfileLoading] = useState(false)
 
   if (loading) return <LoadingState />
   if (error) return <ErrorState message={error.message} onRetry={refresh} />
@@ -41,13 +43,13 @@ export default function SettingsPage() {
       console.log('Test result:', result)
 
       if (result.success) {
-        alert('✅ 测试成功！\n\n' + result.message)
+        alert('测试成功！\n\n' + result.message)
       } else {
-        alert('❌ 测试失败\n\n' + result.message)
+        alert('测试失败\n\n' + result.message)
       }
     } catch (e: any) {
       console.error('Test error:', e)
-      alert('❌ 连接测试异常\n\n' + (e.message || '未知错误'))
+      alert('连接测试异常\n\n' + (e.message || '未知错误'))
     } finally {
       setTesting(false)
     }
@@ -89,11 +91,49 @@ export default function SettingsPage() {
           },
         ],
       })
-      alert('✅ 设置已保存，重启应用后生效')
+      alert('设置已保存，重启应用后生效')
       refresh()
     } catch (e: any) {
-      alert('❌ 保存失败：' + (e.message || '未知错误'))
+      alert('保存失败：' + (e.message || '未知错误'))
     }
+  }
+
+  const handleScaffold = async () => {
+    setProfileLoading(true)
+    try {
+      const result: any = await window.electronAPI.invoke(IPC.AGENT_PROFILE_SCAFFOLD)
+      if (result.success) {
+        Message.success(`初始化完成！创建 ${result.created} 个 Agent`)
+      } else {
+        Message.error(`初始化失败：${result.error}`)
+      }
+      refreshProfileStatus()
+    } catch (e: any) {
+      Message.error(`初始化失败：${e.message}`)
+    } finally {
+      setProfileLoading(false)
+    }
+  }
+
+  const handleReloadProfiles = async () => {
+    setProfileLoading(true)
+    try {
+      const result: any = await window.electronAPI.invoke(IPC.AGENT_PROFILE_RELOAD)
+      if (result.success) {
+        Message.success(`重新加载完成！创建 ${result.created}，更新 ${result.updated}，同步技能 ${result.localSkillsSynced}`)
+      } else {
+        Message.error(`重新加载失败：${result.error}`)
+      }
+      refreshProfileStatus()
+    } catch (e: any) {
+      Message.error(`重新加载失败：${e.message}`)
+    } finally {
+      setProfileLoading(false)
+    }
+  }
+
+  const handleOpenDir = async () => {
+    await window.electronAPI.invoke(IPC.AGENT_PROFILE_OPEN_DIR)
   }
 
   return (
@@ -108,7 +148,7 @@ export default function SettingsPage() {
           <Card>
             <div style={{ marginBottom: 24, padding: 16, background: 'var(--color-fill-2)', borderRadius: 8 }}>
               <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-2)' }}>
-                💡 <strong>自动降级说明：</strong>如果路由模型未配置，将自动使用执行模型；如果执行模型未配置，将使用路由模型。建议至少配置一个模型。
+                <strong>自动降级说明：</strong>如果路由模型未配置，将自动使用执行模型；如果执行模型未配置，将使用路由模型。建议至少配置一个模型。
               </p>
             </div>
 
@@ -194,6 +234,52 @@ export default function SettingsPage() {
           </Card>
         </Tabs.TabPane>
 
+        <Tabs.TabPane key="agent-workspace" title="Agent 工作区">
+          <Card title="Agent Profile 目录" style={{ marginBottom: 16 }}>
+            <Descriptions
+              column={2}
+              layout="inline-horizontal"
+              data={[
+                { label: '状态', value: profileStatus?.initialized ? '已初始化' : '未初始化' },
+                { label: '根路径', value: profileStatus?.rootPath || '未配置' },
+                { label: 'Agent 数量', value: String(profileStatus?.agentCount ?? 0) },
+                ...(profileStatus?.errors?.length > 0 ? [{ label: '错误数', value: String(profileStatus.errors.length) }] : []),
+              ]}
+            />
+
+            {profileStatus?.errors?.length > 0 && (
+              <div style={{ marginTop: 12, padding: 12, background: 'var(--color-danger-light-1)', borderRadius: 6, fontSize: 12 }}>
+                {profileStatus.errors.map((e: string, i: number) => (
+                  <div key={i}>{e}</div>
+                ))}
+              </div>
+            )}
+
+            <Space style={{ marginTop: 16 }}>
+              {!profileStatus?.initialized && (
+                <Button type="primary" loading={profileLoading} onClick={handleScaffold}>
+                  初始化目录结构
+                </Button>
+              )}
+              <Button type="outline" loading={profileLoading} onClick={handleReloadProfiles}>
+                重新加载文件
+              </Button>
+              <Button onClick={handleOpenDir}>
+                打开目录
+              </Button>
+            </Space>
+          </Card>
+
+          <Card title="说明">
+            <div style={{ fontSize: 13, color: 'var(--color-text-2)', lineHeight: 1.8 }}>
+              <p>Agent 工作区是一个文件目录，包含每个 Agent 的 profile.md（配置）和 skills/（技能）文件。</p>
+              <p>目录结构通过 subordinates/ 子目录表达组织层级（CEO → 经理 → 员工）。</p>
+              <p>文件作为 source of truth，启动时自动同步到数据库。你可以直接编辑 profile.md 文件来修改 Agent 配置。</p>
+              <p>修改工作区路径后需要重启应用生效。</p>
+            </div>
+          </Card>
+        </Tabs.TabPane>
+
         <Tabs.TabPane key="system" title="系统">
           <Card title="系统状态" style={{ marginBottom: 16 }}>
             {health ? (
@@ -227,7 +313,7 @@ export default function SettingsPage() {
               ]}
             />
             <div style={{ marginTop: 12, padding: 12, background: 'var(--color-fill-1)', borderRadius: 6, fontSize: 12, color: 'var(--color-text-3)' }}>
-              💡 提示：修改配置后需要重启应用才能生效
+              提示：修改配置后需要重启应用才能生效
             </div>
           </Card>
         </Tabs.TabPane>

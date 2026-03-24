@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 8
+export const SCHEMA_VERSION = 9
 
 export const CREATE_TABLES = `
 -- 用户表
@@ -321,6 +321,10 @@ CREATE TABLE IF NOT EXISTS agents (
   is_active INTEGER DEFAULT 1,
   created_by TEXT,
   workspace_id TEXT,
+  personality_json TEXT,
+  source TEXT DEFAULT 'builtin',
+  file_path TEXT,
+  superior_name TEXT,
   created_at INTEGER DEFAULT (unixepoch()),
   updated_at INTEGER DEFAULT (unixepoch()),
   FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
@@ -329,4 +333,6 @@ CREATE TABLE IF NOT EXISTS agents (
 
 CREATE INDEX IF NOT EXISTS idx_agents_ws ON agents(workspace_id);
 CREATE INDEX IF NOT EXISTS idx_agents_role ON agents(role);
+CREATE INDEX IF NOT EXISTS idx_agents_name ON agents(name);
+CREATE INDEX IF NOT EXISTS idx_agents_source ON agents(source);
 `

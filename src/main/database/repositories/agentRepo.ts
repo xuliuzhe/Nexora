@@ -19,6 +19,10 @@ export interface AgentRow {
   role: string
   is_template: number
   is_active: number
+  personality_json: string | null
+  source: string | null
+  file_path: string | null
+  superior_name: string | null
   created_by: string | null
   workspace_id: string | null
   created_at: number
@@ -43,6 +47,10 @@ export function createAgentRepo(db: Database.Database) {
       timeoutMs?: number
       isTemplate?: number
       isActive?: number
+      personalityJson?: string
+      source?: string
+      filePath?: string
+      superiorName?: string
       createdBy?: string
       workspaceId?: string
     }): AgentRow {
@@ -51,9 +59,11 @@ export function createAgentRepo(db: Database.Database) {
         INSERT INTO agents (
           id, name, display_name, system_prompt, avatar, description, role,
           llm_provider, llm_model, llm_base_url, allowed_tools, execution,
-          max_tool_rounds, timeout_ms, is_template, is_active, created_by, workspace_id
+          max_tool_rounds, timeout_ms, is_template, is_active,
+          personality_json, source, file_path, superior_name,
+          created_by, workspace_id
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         id,
         data.name,
@@ -71,6 +81,10 @@ export function createAgentRepo(db: Database.Database) {
         data.timeoutMs ?? 300000,
         data.isTemplate ?? 0,
         data.isActive ?? 1,
+        data.personalityJson ?? null,
+        data.source ?? 'builtin',
+        data.filePath ?? null,
+        data.superiorName ?? null,
         data.createdBy ?? null,
         data.workspaceId ?? null,
       )
@@ -81,6 +95,14 @@ export function createAgentRepo(db: Database.Database) {
 
     getById(id: string): AgentRow | undefined {
       return db.prepare('SELECT * FROM agents WHERE id = ?').get(id) as AgentRow | undefined
+    },
+
+    getByName(name: string, workspaceId?: string): AgentRow | undefined {
+      if (workspaceId !== undefined) {
+        return db.prepare('SELECT * FROM agents WHERE name = ? AND workspace_id = ?')
+          .get(name, workspaceId) as AgentRow | undefined
+      }
+      return db.prepare('SELECT * FROM agents WHERE name = ?').get(name) as AgentRow | undefined
     },
 
     listAll(workspaceId?: string): AgentRow[] {
@@ -114,24 +136,32 @@ export function createAgentRepo(db: Database.Database) {
       role: string
       isActive: number
       isTemplate: number
+      personalityJson: string
+      source: string
+      filePath: string
+      superiorName: string
     }>): void {
       const fields: string[] = []
       const values: unknown[] = []
 
-      if (data.displayName !== undefined)  { fields.push('display_name = ?');    values.push(data.displayName) }
-      if (data.avatar !== undefined)        { fields.push('avatar = ?');           values.push(data.avatar) }
-      if (data.description !== undefined)   { fields.push('description = ?');     values.push(data.description) }
-      if (data.systemPrompt !== undefined)  { fields.push('system_prompt = ?');   values.push(data.systemPrompt) }
-      if (data.llmProvider !== undefined)   { fields.push('llm_provider = ?');    values.push(data.llmProvider) }
-      if (data.llmModel !== undefined)      { fields.push('llm_model = ?');       values.push(data.llmModel) }
-      if (data.llmBaseUrl !== undefined)    { fields.push('llm_base_url = ?');    values.push(data.llmBaseUrl) }
-      if (data.allowedTools !== undefined)  { fields.push('allowed_tools = ?');   values.push(data.allowedTools) }
-      if (data.execution !== undefined)     { fields.push('execution = ?');       values.push(data.execution) }
-      if (data.maxToolRounds !== undefined) { fields.push('max_tool_rounds = ?'); values.push(data.maxToolRounds) }
-      if (data.timeoutMs !== undefined)     { fields.push('timeout_ms = ?');      values.push(data.timeoutMs) }
-      if (data.role !== undefined)          { fields.push('role = ?');             values.push(data.role) }
-      if (data.isActive !== undefined)      { fields.push('is_active = ?');       values.push(data.isActive) }
-      if (data.isTemplate !== undefined)    { fields.push('is_template = ?');     values.push(data.isTemplate) }
+      if (data.displayName !== undefined)    { fields.push('display_name = ?');    values.push(data.displayName) }
+      if (data.avatar !== undefined)          { fields.push('avatar = ?');           values.push(data.avatar) }
+      if (data.description !== undefined)     { fields.push('description = ?');     values.push(data.description) }
+      if (data.systemPrompt !== undefined)    { fields.push('system_prompt = ?');   values.push(data.systemPrompt) }
+      if (data.llmProvider !== undefined)     { fields.push('llm_provider = ?');    values.push(data.llmProvider) }
+      if (data.llmModel !== undefined)        { fields.push('llm_model = ?');       values.push(data.llmModel) }
+      if (data.llmBaseUrl !== undefined)      { fields.push('llm_base_url = ?');    values.push(data.llmBaseUrl) }
+      if (data.allowedTools !== undefined)    { fields.push('allowed_tools = ?');   values.push(data.allowedTools) }
+      if (data.execution !== undefined)       { fields.push('execution = ?');       values.push(data.execution) }
+      if (data.maxToolRounds !== undefined)   { fields.push('max_tool_rounds = ?'); values.push(data.maxToolRounds) }
+      if (data.timeoutMs !== undefined)       { fields.push('timeout_ms = ?');      values.push(data.timeoutMs) }
+      if (data.role !== undefined)            { fields.push('role = ?');             values.push(data.role) }
+      if (data.isActive !== undefined)        { fields.push('is_active = ?');       values.push(data.isActive) }
+      if (data.isTemplate !== undefined)      { fields.push('is_template = ?');     values.push(data.isTemplate) }
+      if (data.personalityJson !== undefined) { fields.push('personality_json = ?'); values.push(data.personalityJson) }
+      if (data.source !== undefined)          { fields.push('source = ?');           values.push(data.source) }
+      if (data.filePath !== undefined)        { fields.push('file_path = ?');        values.push(data.filePath) }
+      if (data.superiorName !== undefined)    { fields.push('superior_name = ?');    values.push(data.superiorName) }
 
       if (fields.length === 0) return
 

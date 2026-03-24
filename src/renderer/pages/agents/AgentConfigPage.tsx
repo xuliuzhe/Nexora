@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import {
   Card, Form, Input, Select, Button, Switch, Space, Modal,
-  InputNumber, Collapse, Divider,
+  InputNumber, Collapse, Divider, Tag, Descriptions,
 } from '@arco-design/web-react'
-import { IconDelete } from '@arco-design/web-react/icon'
+import { IconDelete, IconExport } from '@arco-design/web-react/icon'
 import { useParams, useNavigate } from 'react-router'
 import { useIpc } from '../../hooks'
 import { IPC } from '../../../shared/ipcChannels'
@@ -16,6 +16,12 @@ const TOOL_OPTIONS = [
   { value: 'propose_skill_update', label: 'propose_skill_update' },
 ]
 
+const SOURCE_LABELS: Record<string, string> = {
+  builtin: '内置',
+  file: '文件',
+  user: '用户创建',
+}
+
 export default function AgentConfigPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
@@ -25,11 +31,15 @@ export default function AgentConfigPage() {
   const { data: boundSkillsRaw } = useIpc<any>(IPC.AGENT_SKILLS_LIST, id)
 
   const [form] = Form.useForm()
-  // Track the initial bound skill IDs so we can diff on save
   const [initialSkillIds, setInitialSkillIds] = useState<string[]>([])
 
   const allSkills: any[] = Array.isArray(allSkillsRaw) ? allSkillsRaw : []
   const boundSkills: any[] = Array.isArray(boundSkillsRaw) ? boundSkillsRaw : []
+
+  // 本地技能（source=agent_local）
+  const localSkills = allSkills.filter((s: any) =>
+    s.source === 'agent_local' && boundSkills.some((b: any) => b.skill_id === s.id)
+  )
 
   useEffect(() => {
     if (!agent) return
@@ -39,6 +49,9 @@ export default function AgentConfigPage() {
 
     let capabilities: string[] = []
     try { capabilities = JSON.parse(agent.capabilities || '[]') } catch { capabilities = [] }
+
+    let personality: any = {}
+    try { personality = JSON.parse(agent.personality_json || '{}') || {} } catch { personality = {} }
 
     form.setFieldsValue({
       name:         agent.name,
@@ -56,6 +69,9 @@ export default function AgentConfigPage() {
       maxToolRounds: agent.max_tool_rounds ?? 20,
       timeoutMs:    agent.timeout_ms ?? 300000,
       isActive:     agent.is_active === 1,
+      personalityTone:  personality.tone || '',
+      personalityStyle: personality.style || '',
+      personalityTraits: personality.traits || [],
     })
   }, [agent, form])
 
@@ -74,7 +90,12 @@ export default function AgentConfigPage() {
     try {
       const values = await form.validate()
 
-      // Build agent update payload (agentRepo.update expects camelCase)
+      // 组装 personality JSON
+      const personality: any = {}
+      if (values.personalityTone) personality.tone = values.personalityTone
+      if (values.personalityStyle) personality.style = values.personalityStyle
+      if (values.personalityTraits?.length) personality.traits = values.personalityTraits
+
       const updateData: any = {
         name:          values.name,
         displayName:   values.displayName || values.name,
@@ -91,11 +112,12 @@ export default function AgentConfigPage() {
         maxToolRounds: values.maxToolRounds,
         timeoutMs:     values.timeoutMs,
         isActive:      values.isActive ? 1 : 0,
+        personalityJson: Object.keys(personality).length > 0 ? JSON.stringify(personality) : null,
       }
 
       await window.electronAPI.invoke(IPC.AGENT_CONFIG_UPDATE, id, updateData)
 
-      // Diff skill bindings: unbind removed, bind newly added
+      // Diff skill bindings
       const newSkillIds: string[] = values.skillIds || []
       const toUnbind = initialSkillIds.filter(sid => !newSkillIds.includes(sid))
       const toBind   = newSkillIds.filter(sid => !initialSkillIds.includes(sid))
@@ -107,10 +129,8 @@ export default function AgentConfigPage() {
         await window.electronAPI.invoke(IPC.AGENT_SKILLS_BIND, id, skillId)
       }
 
-      // Update local state so subsequent saves diff correctly
       setInitialSkillIds(newSkillIds)
-
-      alert('✅ 保存成功')
+      alert('保存成功')
       refresh()
     } catch { /* validation */ }
   }
@@ -121,10 +141,23 @@ export default function AgentConfigPage() {
       content: '确定要删除此 Agent 配置吗？',
       onOk: async () => {
         await window.electronAPI.invoke(IPC.AGENT_CONFIG_DELETE, id)
-        alert('✅ 已删除')
+        alert('已删除')
         navigate('/agents')
       }
     })
+  }
+
+  const handleExport = async () => {
+    try {
+      const result: any = await window.electronAPI.invoke(IPC.AGENT_PROFILE_EXPORT, id)
+      if (result.success) {
+        alert(`已导出到: ${result.path}`)
+      } else {
+        alert(`导出失败: ${result.error}`)
+      }
+    } catch (e: any) {
+      alert(`导出失败: ${e.message}`)
+    }
   }
 
   return (
@@ -132,10 +165,26 @@ export default function AgentConfigPage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
         <h2 style={{ margin: 0 }}>{agent.display_name || agent.name} 配置</h2>
         <Space>
+          <Button icon={<IconExport />} onClick={handleExport}>导出到文件</Button>
           <Button type="primary" onClick={handleSave}>保存</Button>
           <Button status="danger" icon={<IconDelete />} onClick={handleDelete}>删除</Button>
         </Space>
       </div>
+
+      {/* 文件来源信息 */}
+      {(agent.source || agent.file_path) && (
+        <Card style={{ marginBottom: 16 }}>
+          <Descriptions
+            column={2}
+            layout="inline-horizontal"
+            data={[
+              { label: '来源', value: SOURCE_LABELS[agent.source] || agent.source || '未知' },
+              ...(agent.file_path ? [{ label: '文件路径', value: agent.file_path }] : []),
+              ...(agent.superior_name ? [{ label: '上级', value: agent.superior_name }] : []),
+            ]}
+          />
+        </Card>
+      )}
 
       <Card>
         <Form form={form} layout="vertical">
@@ -174,6 +223,27 @@ export default function AgentConfigPage() {
               <Select.Option value="router">路由（Router）</Select.Option>
               <Select.Option value="executor">执行（Executor）</Select.Option>
               <Select.Option value="coordinator">协调（Coordinator）</Select.Option>
+              <Select.Option value="director">总监（Director）</Select.Option>
+              <Select.Option value="manager">经理（Manager）</Select.Option>
+              <Select.Option value="worker">员工（Worker）</Select.Option>
+            </Select>
+          </Form.Item>
+
+          <Divider orientation="left" style={{ marginTop: 8, marginBottom: 8 }}>Personality 性格配置</Divider>
+
+          <Form.Item label="语调 (Tone)" field="personalityTone">
+            <Input placeholder="例如: 严谨专业、幽默风趣" />
+          </Form.Item>
+
+          <Form.Item label="风格 (Style)" field="personalityStyle">
+            <Input placeholder="例如: 战略思维、技术务实" />
+          </Form.Item>
+
+          <Form.Item label="特征 (Traits)" field="personalityTraits">
+            <Select mode="multiple" allowCreate placeholder="添加性格特征标签">
+              {['善于决策', '全局视野', '逻辑清晰', '善于分析', '注重质量', '创新思维'].map(t => (
+                <Select.Option key={t} value={t}>{t}</Select.Option>
+              ))}
             </Select>
           </Form.Item>
 
@@ -208,6 +278,18 @@ export default function AgentConfigPage() {
               ))}
             </Select>
           </Form.Item>
+
+          {/* 本地技能（只读展示） */}
+          {localSkills.length > 0 && (
+            <div style={{ marginBottom: 16 }}>
+              <div style={{ marginBottom: 8, fontWeight: 500, fontSize: 14 }}>本地技能（从文件加载）</div>
+              <Space wrap>
+                {localSkills.map((s: any) => (
+                  <Tag key={s.id} color="arcoblue">{s.display_name || s.name}</Tag>
+                ))}
+              </Space>
+            </div>
+          )}
 
           <Form.Item label="Tool 权限" field="allowedTools">
             <Select mode="multiple" placeholder="选择允许使用的工具">

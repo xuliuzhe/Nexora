@@ -76,6 +76,9 @@ function loadConfig(): AppConfig {
 
   return {
     dbPath: process.env.NEXORA_DB_PATH ?? path.join(app.getPath('userData'), 'nexora.db'),
+    agentWorkspacePath: (settingsStore.get('agentWorkspacePath') as string) ||
+      process.env.NEXORA_AGENT_WORKSPACE_PATH ||
+      path.join(app.getPath('userData'), 'agent-workspace'),
     llm: { router: routerConfig, executor: executorConfig },
     channels: [
       {
