@@ -1,3 +1,4 @@
+import path from 'path'
 import { createDatabase } from './database/connection'
 import { runMigrations } from './database/migrations'
 import { createUserRepo } from './database/repositories/userRepo'
@@ -30,6 +31,7 @@ import { MemoryRetriever } from './memory/MemoryRetriever'
 import { MemorySummarizer } from './memory/MemorySummarizer'
 import { WorkerPool } from './worker/WorkerPool'
 import { registerAllBridges } from './bridge'
+import { registerSkillBridge } from './bridge/skillBridge'
 import { createChildLogger } from './logger'
 import { ToolRegistry } from './tool/ToolRegistry'
 import { RunCommandTool } from './tool/builtin/RunCommandTool'
@@ -40,11 +42,14 @@ import { IPC } from '../shared/ipcChannels'
 import { createChatRepo } from './database/repositories/chatRepo'
 import { ChatService } from './chat/ChatService'
 import { ChatEventEmitter } from './chat/ChatEventEmitter'
+import { SkillLoader } from './skill/SkillLoader'
+import { SkillRepository } from './skill/SkillRepository'
 
 const log = createChildLogger('bootstrap')
 
 export interface AppConfig {
   dbPath: string
+  skillsPath?: string
   llm: {
     router: Partial<LLMClientConfig>
     executor: Partial<LLMClientConfig>
@@ -141,6 +146,13 @@ export async function bootstrap(config: AppConfig) {
   const chatService = new ChatService(repos.chat, directorFactory, chatEmitter)
   log.info('Chat service initialized')
 
+  // 5.6 Skill system
+  const skillsPath = config.skillsPath ?? path.join(__dirname, '..', 'skills')
+  const skillLoader = new SkillLoader(skillsPath)
+  skillLoader.loadAll()
+  const skillRepo = new SkillRepository(db)
+  log.info({ count: skillLoader.getAll().length, skillsPath }, 'Skill system initialized')
+
   // 6. Channel system (workspace-aware)
   const sessionManager = new SessionManager(repos.userChannel, repos.workspace, directorFactory)
   const channelManager = new ChannelManager(
@@ -158,6 +170,7 @@ export async function bootstrap(config: AppConfig) {
   registerAllBridges({
     ...repos, sessionManager, channelManager, costTracker, chatService
   })
+  registerSkillBridge(skillLoader, skillRepo)
   log.info('IPC bridges registered')
 
   log.info('Nexora started successfully')
