@@ -1,7 +1,7 @@
 import { useNavigate, useLocation } from 'react-router'
 import {
   IconDashboard, IconUser, IconRobot, IconMessage,
-  IconBook, IconSettings, IconBug, IconApps, IconShareInternal
+  IconBook, IconSettings, IconBug, IconApps, IconShareInternal, IconTool, IconCheckCircle
 } from '@arco-design/web-react/icon'
 import { useIpcEvent } from './hooks/useIpcEvent'
 import { IPC } from '../shared/ipcChannels'
@@ -16,6 +16,8 @@ const NAV_ITEMS = [
   { key: '/topology',      icon: IconShareInternal, label: '拓扑' },
   { key: '/conversations', icon: IconMessage,   label: '对话' },
   { key: '/logs',          icon: IconBook,      label: '日志' },
+  { key: '/skills',        icon: IconTool,      label: '技能管理' },
+  { key: '/skill-proposals', icon: IconCheckCircle, label: '技能审核' },
   { key: '/settings',      icon: IconSettings,  label: '设置' },
 ]
 

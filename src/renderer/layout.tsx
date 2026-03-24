@@ -14,6 +14,8 @@ const PAGE_TITLES: Record<string, string> = {
   '/logs': '日志',
   '/settings': '设置',
   '/debug': '调试',
+  '/skills': '技能管理',
+  '/skill-proposals': '技能审核',
 }
 
 function getPageTitle(pathname: string): string {

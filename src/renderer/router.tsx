@@ -12,6 +12,10 @@ import SettingsPage from './pages/settings/SettingsPage'
 import ChatRoomPage from './pages/chat/ChatRoomPage'
 import OnboardingPage from './pages/onboarding/OnboardingPage'
 import TopologyPage from './pages/topology/TopologyPage'
+import SkillListPage from './pages/skills/SkillListPage'
+import SkillEditPage from './pages/skills/SkillEditPage'
+import SkillVersionsPage from './pages/skills/SkillVersionsPage'
+import SkillProposalsPage from './pages/skills/SkillProposalsPage'
 
 export const router = createHashRouter([
   {
@@ -29,6 +33,11 @@ export const router = createHashRouter([
       { path: 'settings', Component: SettingsPage },
       { path: 'chat', Component: ChatRoomPage },
       { path: 'onboarding', Component: OnboardingPage },
+      { path: 'skills', Component: SkillListPage },
+      { path: 'skills/new', Component: SkillEditPage },
+      { path: 'skills/:id', Component: SkillEditPage },
+      { path: 'skills/:id/versions', Component: SkillVersionsPage },
+      { path: 'skill-proposals', Component: SkillProposalsPage },
     ]
   }
 ])
