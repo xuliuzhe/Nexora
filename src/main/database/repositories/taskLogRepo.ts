@@ -1,3 +1,8 @@
+/**
+ * @deprecated task_logs 表现已重命名为 _legacy_task_logs（见迁移 v7）。
+ * 新的执行记录系统使用 traces / spans 表，请通过 TraceLogger 和 traceRepo/spanRepo 操作。
+ * 本模块保留用于向后兼容，将在下个大版本移除。
+ */
 import type Database from 'better-sqlite3'
 import { randomUUID } from 'crypto'
 

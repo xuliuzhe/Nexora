@@ -1,3 +1,6 @@
+/**
+ * @deprecated 由 TraceLogger 取代。保留用于向后兼容，将在下个大版本移除。
+ */
 import { ipcMain } from 'electron'
 import { IPC } from '../../shared/ipcChannels'
 import type { BridgeDeps } from './types'
