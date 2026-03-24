@@ -57,6 +57,22 @@ export interface AgentConfigRepo {
   delete(id: string): void
 }
 
+export interface AgentRepo {
+  create(data: any): any
+  getById(id: string): any
+  listAll(workspaceId?: string): any[]
+  listActive(workspaceId?: string): any[]
+  update(id: string, data: any): void
+  deleteById(id: string): void
+}
+
+export interface AgentSkillRepo {
+  bind(agentId: string, skillId: string, priority?: number): void
+  unbind(agentId: string, skillId: string): void
+  listByAgent(agentId: string): any[]
+  listBySkill(skillId: string): any[]
+}
+
 export interface TaskLogRepo {
   getByUserId(userId: string, limit?: number): any[]
   getByConversation(conversationId: string): any[]
@@ -82,6 +98,8 @@ export interface BridgeDeps {
   message: MessageRepo
   memory: MemoryRepo
   agentConfig: AgentConfigRepo
+  agentRepo: AgentRepo
+  agentSkillRepo: AgentSkillRepo
   taskLog: TaskLogRepo
   workspace: WorkspaceRepo
   sessionManager: SessionManager

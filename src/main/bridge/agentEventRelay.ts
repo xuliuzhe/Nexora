@@ -22,12 +22,12 @@ const EVENT_STATUS_MAP: Record<string, AgentActivityEvent['status']> = {
   'collab.response': 'idle',
 }
 
-/** Infer the layer from the agent name using topology naming conventions */
-function inferLayer(agentName: string): AgentActivityEvent['agentLayer'] {
-  if (agentName === 'bus') return 'director'
-  if (agentName.startsWith('director')) return 'director'
-  if (agentName.endsWith('_mgr') || agentName.endsWith('Manager')) return 'manager'
-  return 'worker'
+/** Infer the role from the agent name using topology naming conventions */
+function inferRole(agentName: string): AgentActivityEvent['role'] {
+  if (agentName === 'bus') return 'router'
+  if (agentName.startsWith('director')) return 'router'
+  if (agentName.endsWith('_mgr') || agentName.endsWith('Manager')) return 'router'
+  return 'executor'
 }
 
 function transformEvent(event: AgentEvent, bus: AgentBus): AgentActivityEvent | null {
@@ -37,9 +37,11 @@ function transformEvent(event: AgentEvent, bus: AgentBus): AgentActivityEvent | 
   const status = EVENT_STATUS_MAP[event.type]
   if (status === undefined) return null
 
-  // Try to get layer from hierarchy registry first, fall back to name heuristics
+  // Try to get role from hierarchy registry first, fall back to name heuristics
   const relation = bus.getRelation(event.agentName)
-  const agentLayer: AgentActivityEvent['agentLayer'] = relation?.layer ?? inferLayer(event.agentName)
+  const role: AgentActivityEvent['role'] = relation?.layer
+    ? (relation.layer === 'worker' ? 'executor' : 'router')
+    : inferRole(event.agentName)
 
   // Extract description from event data if available
   let description: string | undefined
@@ -57,7 +59,7 @@ function transformEvent(event: AgentEvent, bus: AgentBus): AgentActivityEvent | 
 
   return {
     agentName: event.agentName,
-    agentLayer,
+    role,
     status,
     eventType: event.type,
     taskId: event.taskId,
