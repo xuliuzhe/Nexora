@@ -29,6 +29,9 @@ export function runMigrations(db: Database.Database): void {
     if (currentVersion < 3) {
       migrateV2ToV3(db)
     }
+    if (currentVersion < 4) {
+      migrateV3ToV4(db)
+    }
   }
 }
 
@@ -137,4 +140,53 @@ function migrateV2ToV3(db: Database.Database): void {
 
   migrate()
   log.info('Migration v2 → v3 completed')
+}
+
+function migrateV3ToV4(db: Database.Database): void {
+  log.info('Running migration v3 → v4: Adding multi-level agent system tables')
+
+  const migrate = db.transaction(() => {
+    // 1. Add new columns to memories table
+    db.exec(`ALTER TABLE memories ADD COLUMN confidence REAL DEFAULT 1.0`)
+    db.exec(`ALTER TABLE memories ADD COLUMN source TEXT DEFAULT 'manual'`)
+    db.exec(`ALTER TABLE memories ADD COLUMN expires_at DATETIME`)
+
+    // 2. Create agent_memories table
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS agent_memories (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        agent_name   TEXT NOT NULL,
+        workspace_id TEXT NOT NULL,
+        content      TEXT NOT NULL,
+        category     TEXT,
+        confidence   REAL DEFAULT 0.8,
+        created_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at   DATETIME DEFAULT CURRENT_TIMESTAMP
+      );
+    `)
+
+    // 3. Create skill_configs table
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS skill_configs (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        name         TEXT NOT NULL,
+        enabled      INTEGER DEFAULT 1,
+        workspace_id TEXT,
+        config_json  TEXT,
+        updated_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(name, workspace_id)
+      );
+    `)
+
+    // 4. Add new columns to task_logs table
+    db.exec(`ALTER TABLE task_logs ADD COLUMN parent_task_id TEXT`)
+    db.exec(`ALTER TABLE task_logs ADD COLUMN agent_layer TEXT`)
+    db.exec(`ALTER TABLE task_logs ADD COLUMN plan_step_id TEXT`)
+
+    // 5. Update schema version
+    db.prepare('UPDATE schema_version SET version = 4').run()
+  })
+
+  migrate()
+  log.info('Migration v3 → v4 completed')
 }

@@ -1,5 +1,5 @@
 import type { AgentConfig } from './types'
-import type { SubAgent } from './SubAgent'
+import type { BaseAgent } from './BaseAgent'
 
 export interface AgentTemplate {
   name: string
@@ -10,24 +10,24 @@ export interface AgentTemplate {
 }
 
 export class AgentRegistry {
-  private agents = new Map<string, SubAgent>()
+  private agents = new Map<string, BaseAgent>()
   private templates = new Map<string, AgentTemplate>()
 
-  register(agent: SubAgent): void {
+  register(agent: BaseAgent): void {
     this.agents.set(agent.config.name, agent)
   }
 
-  get(name: string): SubAgent | undefined {
+  get(name: string): BaseAgent | undefined {
     return this.agents.get(name)
   }
 
-  getByCapability(capability: string): SubAgent[] {
+  getByCapability(capability: string): BaseAgent[] {
     return [...this.agents.values()].filter(
       a => a.config.capabilities.includes(capability)
     )
   }
 
-  getDefault(): SubAgent | undefined {
+  getDefault(): BaseAgent | undefined {
     return this.agents.values().next().value
   }
 

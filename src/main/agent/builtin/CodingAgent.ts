@@ -1,7 +1,7 @@
-import { SubAgent } from '../SubAgent'
+import { WorkerAgent } from '../WorkerAgent'
 import type { AgentBus } from '../AgentBus'
 
-export class CodingAgent extends SubAgent {
+export class CodingAgent extends WorkerAgent {
   constructor(bus: AgentBus) {
     super({
       name: 'coding',
@@ -15,6 +15,9 @@ export class CodingAgent extends SubAgent {
       capabilities: ['coding', 'review', 'refactor'],
       execution: 'worker',
       tools: ['run_command', 'file_operation']
-    }, bus)
+    }, bus, {
+      managerName: 'dev_mgr',
+      allowedTools: ['run_command', 'file_operation']
+    })
   }
 }
