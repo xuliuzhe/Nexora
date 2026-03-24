@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 3
+export const SCHEMA_VERSION = 4
 
 export const CREATE_TABLES = `
 -- 用户表
@@ -80,6 +80,9 @@ CREATE TABLE IF NOT EXISTS memories (
   source_conversation_id TEXT,
   importance INTEGER DEFAULT 5,
   access_count INTEGER DEFAULT 0,
+  confidence REAL DEFAULT 1.0,
+  source TEXT DEFAULT 'manual',
+  expires_at DATETIME,
   created_at TEXT DEFAULT (datetime('now')),
   updated_at TEXT DEFAULT (datetime('now')),
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
@@ -143,6 +146,9 @@ CREATE TABLE IF NOT EXISTS task_logs (
   prompt_tokens INTEGER DEFAULT 0,
   completion_tokens INTEGER DEFAULT 0,
   llm_model TEXT,
+  parent_task_id TEXT,
+  agent_layer TEXT,
+  plan_step_id TEXT,
   created_at TEXT DEFAULT (datetime('now')),
   completed_at TEXT,
   FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
@@ -184,5 +190,28 @@ CREATE INDEX IF NOT EXISTS idx_chat_messages_room ON chat_messages(room_id, crea
 -- Schema 版本
 CREATE TABLE IF NOT EXISTS schema_version (
   version INTEGER PRIMARY KEY
+);
+
+-- Agent 记忆表（多级 Agent 系统）
+CREATE TABLE IF NOT EXISTS agent_memories (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  agent_name   TEXT NOT NULL,
+  workspace_id TEXT NOT NULL,
+  content      TEXT NOT NULL,
+  category     TEXT,
+  confidence   REAL DEFAULT 0.8,
+  created_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at   DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 技能配置表
+CREATE TABLE IF NOT EXISTS skill_configs (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  name         TEXT NOT NULL,
+  enabled      INTEGER DEFAULT 1,
+  workspace_id TEXT,
+  config_json  TEXT,
+  updated_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(name, workspace_id)
 );
 `
