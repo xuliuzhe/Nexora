@@ -1,11 +1,15 @@
 import useSWR, { type SWRConfiguration } from 'swr'
 import { useCallback } from 'react'
 
+import type { AgentActivityEvent } from '../../shared/ipcChannels'
+
 declare global {
   interface Window {
     electronAPI: {
       invoke: (channel: string, ...args: unknown[]) => Promise<unknown>
       on: (channel: string, callback: (...args: unknown[]) => void) => () => void
+      onAgentActivity: (callback: (event: AgentActivityEvent) => void) => void
+      offAgentActivity: () => void
     }
   }
 }

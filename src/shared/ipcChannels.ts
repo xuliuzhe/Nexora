@@ -1,3 +1,15 @@
+/** Shape of the agent activity events emitted via EVENT_AGENT_ACTIVITY */
+export interface AgentActivityEvent {
+  agentName: string
+  agentLayer: 'director' | 'manager' | 'worker'
+  status: 'idle' | 'working' | 'waiting' | 'collaborating' | 'error' | 'completed'
+  eventType: string
+  taskId: string
+  roomId?: string
+  description?: string
+  timestamp: number
+}
+
 export const IPC = {
   // Dashboard
   DASHBOARD_STATS: 'dashboard:stats',

@@ -191,6 +191,19 @@
   color: var(--text-secondary);
 }
 
+.topo-node-task {
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+  margin-top: 4px;
+  margin-bottom: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  opacity: 0.85;
+}
+
 .topo-node-tools {
   display: flex;
   flex-wrap: wrap;

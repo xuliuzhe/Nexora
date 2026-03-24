@@ -1,5 +1,5 @@
 import { Tag, Descriptions } from '@arco-design/web-react'
-import { IconClose } from '@arco-design/web-react/icon'
+import { IconClose, IconMessage } from '@arco-design/web-react/icon'
 import type { AgentNodeData, AgentStatus } from './types'
 
 const STATUS_COLORS: Record<AgentStatus, string> = {
@@ -27,9 +27,13 @@ const LAYER_LABELS: Record<string, string> = {
 interface AgentDetailPanelProps {
   agent: AgentNodeData | null
   onClose: () => void
+  /** Active roomId for this agent from the latest AgentActivityEvent */
+  roomId?: string
+  /** Navigate callback — pass useNavigate() result from parent */
+  onNavigateToRoom?: (roomId: string) => void
 }
 
-export function AgentDetailPanel({ agent, onClose }: AgentDetailPanelProps) {
+export function AgentDetailPanel({ agent, onClose, roomId, onNavigateToRoom }: AgentDetailPanelProps) {
   if (!agent) return null
 
   return (
@@ -72,6 +76,40 @@ export function AgentDetailPanel({ agent, onClose }: AgentDetailPanelProps) {
             },
           ]}
         />
+
+        {/* "查看聊天室" button — shown when agent has an active roomId */}
+        {roomId && onNavigateToRoom && (
+          <div className="topo-detail-section">
+            <button
+              onClick={() => onNavigateToRoom(roomId)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '6px 14px',
+                borderRadius: 8,
+                border: '1px solid var(--primary)',
+                background: 'rgba(77,159,255,0.08)',
+                color: 'var(--primary)',
+                fontSize: 13,
+                fontWeight: 500,
+                cursor: 'pointer',
+                width: '100%',
+                justifyContent: 'center',
+                transition: 'background 0.15s ease',
+              }}
+              onMouseEnter={(e) => {
+                ;(e.currentTarget as HTMLButtonElement).style.background = 'rgba(77,159,255,0.16)'
+              }}
+              onMouseLeave={(e) => {
+                ;(e.currentTarget as HTMLButtonElement).style.background = 'rgba(77,159,255,0.08)'
+              }}
+            >
+              <IconMessage />
+              查看聊天室
+            </button>
+          </div>
+        )}
 
         <div className="topo-detail-section">
           <div className="topo-detail-section-title">描述</div>
@@ -116,3 +154,4 @@ export function AgentDetailPanel({ agent, onClose }: AgentDetailPanelProps) {
     </div>
   )
 }
+

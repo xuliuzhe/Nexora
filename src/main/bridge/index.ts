@@ -12,6 +12,8 @@ import { registerTopologyBridge } from './topologyBridge'
 import type { BridgeDeps } from './types'
 
 export { emitToRenderer } from './eventEmitter'
+export { registerAgentEventRelay } from './agentEventRelay'
+export type { AgentActivityEvent } from './agentEventRelay'
 export type { BridgeDeps } from './types'
 
 export function registerAllBridges(deps: BridgeDeps): void {

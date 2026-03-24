@@ -1,16 +1,71 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router'
 import { useIpc } from '../../hooks'
 import { IPC } from '../../../shared/ipcChannels'
+import type { AgentActivityEvent } from '../../../shared/ipcChannels'
 import { LoadingState } from '../../components'
 import { AgentNode } from './AgentNode'
 import { LayerGroup } from './LayerGroup'
 import { AgentDetailPanel } from './AgentDetailPanel'
-import type { AgentNodeData } from './types'
+import type { AgentNodeData, AgentStatus } from './types'
 import './topology.css'
 
+/** Status values from IPC that map directly to AgentStatus */
+const VALID_STATUSES = new Set<string>(['idle', 'working', 'waiting', 'collaborating', 'error'])
+
+function toAgentStatus(raw: AgentActivityEvent['status']): AgentStatus {
+  return VALID_STATUSES.has(raw) ? (raw as AgentStatus) : 'idle'
+}
+
+interface LiveState {
+  status: AgentStatus
+  task?: string
+  roomId?: string
+}
+
 export default function TopologyPage() {
+  const navigate = useNavigate()
   const { data, loading } = useIpc<AgentNodeData[]>(IPC.AGENT_TOPOLOGY_STATE)
   const [selected, setSelected] = useState<string | null>(null)
+  const [agentStatuses, setAgentStatuses] = useState<Map<string, LiveState>>(new Map())
+
+  useEffect(() => {
+    const handler = (event: AgentActivityEvent) => {
+      const newStatus = toAgentStatus(event.status)
+
+      setAgentStatuses(prev => {
+        const next = new Map(prev)
+        next.set(event.agentName, {
+          status: newStatus,
+          task: event.description,
+          // Keep roomId if the new event doesn't carry one (retain last known roomId)
+          roomId: event.roomId ?? prev.get(event.agentName)?.roomId,
+        })
+        return next
+      })
+
+      // Auto-reset to 'idle' after 3 seconds when an agent completes
+      if (event.status === 'completed') {
+        setTimeout(() => {
+          setAgentStatuses(prev => {
+            const current = prev.get(event.agentName)
+            if (current?.status !== 'idle') {
+              const next = new Map(prev)
+              next.set(event.agentName, {
+                status: 'idle',
+                roomId: current?.roomId, // preserve roomId even after idle
+              })
+              return next
+            }
+            return prev
+          })
+        }, 3000)
+      }
+    }
+
+    window.electronAPI.onAgentActivity(handler)
+    return () => window.electronAPI.offAgentActivity()
+  }, [])
 
   if (loading) return <LoadingState />
 
@@ -30,6 +85,15 @@ export default function TopologyPage() {
     workersByManager.set(key, list)
   }
 
+  const getLiveState = (name: string): LiveState =>
+    agentStatuses.get(name) ?? { status: 'idle' }
+
+  const selectedRoomId = selected ? getLiveState(selected).roomId : undefined
+
+  const handleNavigateToRoom = (roomId: string) => {
+    navigate(`/chat?room=${roomId}`)
+  }
+
   return (
     <div className="topo-page">
       <div className={`topo-canvas${selectedAgent ? ' topo-canvas--with-panel' : ''}`}>
@@ -40,14 +104,19 @@ export default function TopologyPage() {
 
         {/* Layer 1: Director */}
         <LayerGroup title="Layer 1" subtitle="总监层 Director">
-          {director.map(a => (
-            <AgentNode
-              key={a.name}
-              agent={a}
-              selected={selected === a.name}
-              onClick={() => setSelected(selected === a.name ? null : a.name)}
-            />
-          ))}
+          {director.map(a => {
+            const live = getLiveState(a.name)
+            return (
+              <AgentNode
+                key={a.name}
+                agent={a}
+                selected={selected === a.name}
+                onClick={() => setSelected(selected === a.name ? null : a.name)}
+                dynamicStatus={live.status}
+                currentTask={live.task}
+              />
+            )
+          })}
         </LayerGroup>
 
         {/* Connector */}
@@ -58,14 +127,19 @@ export default function TopologyPage() {
 
         {/* Layer 2: Managers */}
         <LayerGroup title="Layer 2" subtitle="经理层 Managers">
-          {managers.map(a => (
-            <AgentNode
-              key={a.name}
-              agent={a}
-              selected={selected === a.name}
-              onClick={() => setSelected(selected === a.name ? null : a.name)}
-            />
-          ))}
+          {managers.map(a => {
+            const live = getLiveState(a.name)
+            return (
+              <AgentNode
+                key={a.name}
+                agent={a}
+                selected={selected === a.name}
+                onClick={() => setSelected(selected === a.name ? null : a.name)}
+                dynamicStatus={live.status}
+                currentTask={live.task}
+              />
+            )
+          })}
         </LayerGroup>
 
         {/* Connector */}
@@ -87,14 +161,19 @@ export default function TopologyPage() {
                     {mgr.displayName}
                   </div>
                   <div className="topo-worker-group-nodes">
-                    {mgrWorkers.map(w => (
-                      <AgentNode
-                        key={w.name}
-                        agent={w}
-                        selected={selected === w.name}
-                        onClick={() => setSelected(selected === w.name ? null : w.name)}
-                      />
-                    ))}
+                    {mgrWorkers.map(w => {
+                      const live = getLiveState(w.name)
+                      return (
+                        <AgentNode
+                          key={w.name}
+                          agent={w}
+                          selected={selected === w.name}
+                          onClick={() => setSelected(selected === w.name ? null : w.name)}
+                          dynamicStatus={live.status}
+                          currentTask={live.task}
+                        />
+                      )
+                    })}
                   </div>
                 </div>
               )
@@ -124,7 +203,13 @@ export default function TopologyPage() {
       </div>
 
       {/* Detail panel */}
-      <AgentDetailPanel agent={selectedAgent} onClose={() => setSelected(null)} />
+      <AgentDetailPanel
+        agent={selectedAgent}
+        onClose={() => setSelected(null)}
+        roomId={selectedRoomId}
+        onNavigateToRoom={handleNavigateToRoom}
+      />
     </div>
   )
 }
+
