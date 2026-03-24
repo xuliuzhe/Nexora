@@ -29,6 +29,7 @@ export const IPC = {
   AGENT_CONFIG_UPDATE: 'agent:config:update',
   AGENT_CONFIG_DELETE: 'agent:config:delete',
   AGENT_TEMPLATE_LIST: 'agent:template:list',
+  AGENT_TOPOLOGY_STATE: 'agent:topology:state',
 
   // Conversation
   CONV_LIST: 'conv:list',
@@ -41,6 +42,7 @@ export const IPC = {
 
   // Logs
   LOG_LIST: 'log:list',
+  LOG_LIST_TREE: 'log:list:tree',
   LOG_COST_SUMMARY: 'log:cost-summary',
 
   // Settings

@@ -15,6 +15,9 @@ export interface TaskLog {
   prompt_tokens: number
   completion_tokens: number
   llm_model: string | null
+  parent_task_id: string | null
+  agent_layer: 'director' | 'manager' | 'worker' | null
+  plan_step_id: string | null
   created_at: string
   completed_at: string | null
 }
