@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 4
+export const SCHEMA_VERSION = 5
 
 export const CREATE_TABLES = `
 -- 用户表
@@ -214,4 +214,69 @@ CREATE TABLE IF NOT EXISTS skill_configs (
   updated_at   DATETIME DEFAULT CURRENT_TIMESTAMP,
   UNIQUE(name, workspace_id)
 );
+
+-- 技能表（Skill System v5）
+CREATE TABLE IF NOT EXISTS skills (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  description TEXT NOT NULL,
+  content TEXT NOT NULL,
+  version INTEGER DEFAULT 1,
+  tags TEXT DEFAULT '[]',
+  source TEXT DEFAULT 'user',
+  file_path TEXT,
+  allowed_tools TEXT DEFAULT '[]',
+  allowed_agents TEXT DEFAULT '[]',
+  auto_approve INTEGER DEFAULT 0,
+  is_active INTEGER DEFAULT 1,
+  created_by TEXT,
+  workspace_id TEXT,
+  created_at INTEGER DEFAULT (unixepoch()),
+  updated_at INTEGER DEFAULT (unixepoch()),
+  UNIQUE(name, workspace_id)
+);
+
+-- 技能历史版本表
+CREATE TABLE IF NOT EXISTS skill_versions (
+  id TEXT PRIMARY KEY,
+  skill_id TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  content TEXT NOT NULL,
+  change_note TEXT,
+  created_by TEXT,
+  created_at INTEGER DEFAULT (unixepoch()),
+  FOREIGN KEY (skill_id) REFERENCES skills(id) ON DELETE CASCADE,
+  UNIQUE(skill_id, version)
+);
+
+-- 技能更新提案表
+CREATE TABLE IF NOT EXISTS skill_update_proposals (
+  id TEXT PRIMARY KEY,
+  skill_id TEXT NOT NULL,
+  proposed_by TEXT NOT NULL,
+  current_content TEXT NOT NULL,
+  proposed_content TEXT NOT NULL,
+  change_summary TEXT,
+  status TEXT DEFAULT 'pending',
+  reviewed_by TEXT,
+  reviewed_at INTEGER,
+  created_at INTEGER DEFAULT (unixepoch()),
+  FOREIGN KEY (skill_id) REFERENCES skills(id) ON DELETE CASCADE
+);
+
+-- Agent 与技能关联表
+CREATE TABLE IF NOT EXISTS agent_skills (
+  agent_id TEXT NOT NULL,
+  skill_id TEXT NOT NULL,
+  priority INTEGER DEFAULT 0,
+  PRIMARY KEY (agent_id, skill_id),
+  FOREIGN KEY (agent_id) REFERENCES agent_configs(id) ON DELETE CASCADE,
+  FOREIGN KEY (skill_id) REFERENCES skills(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_skill_ws ON skills(workspace_id);
+CREATE INDEX IF NOT EXISTS idx_skill_source ON skills(source);
+CREATE INDEX IF NOT EXISTS idx_sv_skill ON skill_versions(skill_id, version);
+CREATE INDEX IF NOT EXISTS idx_sup_skill ON skill_update_proposals(skill_id, status);
 `

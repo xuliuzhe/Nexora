@@ -32,6 +32,9 @@ export function runMigrations(db: Database.Database): void {
     if (currentVersion < 4) {
       migrateV3ToV4(db)
     }
+    if (currentVersion < 5) {
+      migrateV4ToV5(db)
+    }
   }
 }
 
@@ -189,4 +192,120 @@ function migrateV3ToV4(db: Database.Database): void {
 
   migrate()
   log.info('Migration v3 → v4 completed')
+}
+
+function migrateV4ToV5(db: Database.Database): void {
+  log.info('Running migration v4 → v5: Adding Skill System tables')
+
+  const migrate = db.transaction(() => {
+    // 1. 创建技能表
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS skills (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        display_name TEXT NOT NULL,
+        description TEXT NOT NULL,
+        content TEXT NOT NULL,
+        version INTEGER DEFAULT 1,
+        tags TEXT DEFAULT '[]',
+        source TEXT DEFAULT 'user',
+        file_path TEXT,
+        allowed_tools TEXT DEFAULT '[]',
+        allowed_agents TEXT DEFAULT '[]',
+        auto_approve INTEGER DEFAULT 0,
+        is_active INTEGER DEFAULT 1,
+        created_by TEXT,
+        workspace_id TEXT,
+        created_at INTEGER DEFAULT (unixepoch()),
+        updated_at INTEGER DEFAULT (unixepoch()),
+        UNIQUE(name, workspace_id)
+      );
+    `)
+
+    // 2. 创建技能历史版本表
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS skill_versions (
+        id TEXT PRIMARY KEY,
+        skill_id TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        content TEXT NOT NULL,
+        change_note TEXT,
+        created_by TEXT,
+        created_at INTEGER DEFAULT (unixepoch()),
+        FOREIGN KEY (skill_id) REFERENCES skills(id) ON DELETE CASCADE,
+        UNIQUE(skill_id, version)
+      );
+    `)
+
+    // 3. 创建技能更新提案表
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS skill_update_proposals (
+        id TEXT PRIMARY KEY,
+        skill_id TEXT NOT NULL,
+        proposed_by TEXT NOT NULL,
+        current_content TEXT NOT NULL,
+        proposed_content TEXT NOT NULL,
+        change_summary TEXT,
+        status TEXT DEFAULT 'pending',
+        reviewed_by TEXT,
+        reviewed_at INTEGER,
+        created_at INTEGER DEFAULT (unixepoch()),
+        FOREIGN KEY (skill_id) REFERENCES skills(id) ON DELETE CASCADE
+      );
+    `)
+
+    // 4. 创建 Agent 与技能关联表
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS agent_skills (
+        agent_id TEXT NOT NULL,
+        skill_id TEXT NOT NULL,
+        priority INTEGER DEFAULT 0,
+        PRIMARY KEY (agent_id, skill_id),
+        FOREIGN KEY (agent_id) REFERENCES agent_configs(id) ON DELETE CASCADE,
+        FOREIGN KEY (skill_id) REFERENCES skills(id) ON DELETE CASCADE
+      );
+    `)
+
+    // 5. 创建索引
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_skill_ws ON skills(workspace_id);`)
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_skill_source ON skills(source);`)
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_sv_skill ON skill_versions(skill_id, version);`)
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_sup_skill ON skill_update_proposals(skill_id, status);`)
+
+    // 6. 从旧 skill_configs 表迁移数据到新 skills 表（content 暂置空，由 SkillLoader 启动时填充）
+    const oldSkills = db.prepare('SELECT * FROM skill_configs').all() as Array<{
+      id: number
+      name: string
+      enabled: number
+      workspace_id: string | null
+      config_json: string | null
+      updated_at: string
+    }>
+
+    const insertSkill = db.prepare(`
+      INSERT INTO skills (id, name, display_name, description, content, is_active, workspace_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `)
+
+    for (const row of oldSkills) {
+      insertSkill.run(
+        randomUUID(),
+        row.name,
+        row.name,
+        '',
+        '',
+        row.enabled,
+        row.workspace_id
+      )
+    }
+
+    // 7. 将旧表重命名为 legacy 表，保留数据备查
+    db.exec(`ALTER TABLE skill_configs RENAME TO _legacy_skill_configs`)
+
+    // 8. 更新 schema 版本
+    db.prepare('UPDATE schema_version SET version = 5').run()
+  })
+
+  migrate()
+  log.info('Migration v4 → v5 completed')
 }
