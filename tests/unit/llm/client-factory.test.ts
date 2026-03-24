@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { createLLMClient, createDualClients } from '../../../src/main/llm/ClientFactory'
-import { ClaudeClient } from '../../../src/main/llm/ClaudeClient'
-import { CodePlanClient } from '../../../src/main/llm/CodePlanClient'
+import { AnthropicClient } from '../../../src/main/llm/AnthropicClient'
+import { OpenAIClient } from '../../../src/main/llm/OpenAIClient'
 import type { LLMClientConfig } from '../../../src/main/llm/types'
 
 function makeConfig(provider: 'claude' | 'codeplan'): LLMClientConfig {
@@ -14,15 +14,15 @@ function makeConfig(provider: 'claude' | 'codeplan'): LLMClientConfig {
 }
 
 describe('ClientFactory', () => {
-  it('should create ClaudeClient for claude provider', () => {
+  it('should create AnthropicClient for claude provider', () => {
     const client = createLLMClient(makeConfig('claude'))
-    expect(client).toBeInstanceOf(ClaudeClient)
-    expect(client.provider).toBe('claude')
+    expect(client).toBeInstanceOf(AnthropicClient)
+    expect(client.provider).toBe('anthropic')
   })
 
-  it('should create CodePlanClient for codeplan provider', () => {
+  it('should create OpenAIClient for codeplan provider', () => {
     const client = createLLMClient(makeConfig('codeplan'))
-    expect(client).toBeInstanceOf(CodePlanClient)
+    expect(client).toBeInstanceOf(OpenAIClient)
     expect(client.provider).toBe('codeplan')
   })
 
@@ -37,9 +37,9 @@ describe('ClientFactory', () => {
       executor: makeConfig('codeplan')
     })
 
-    expect(result.routerClient).toBeInstanceOf(ClaudeClient)
-    expect(result.executorClient).toBeInstanceOf(CodePlanClient)
-    expect(result.routerClient.provider).toBe('claude')
+    expect(result.routerClient).toBeInstanceOf(AnthropicClient)
+    expect(result.executorClient).toBeInstanceOf(OpenAIClient)
+    expect(result.routerClient.provider).toBe('anthropic')
     expect(result.executorClient.provider).toBe('codeplan')
   })
 })

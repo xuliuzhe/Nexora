@@ -79,22 +79,22 @@ describe('registerAgentEventRelay', () => {
     expect(payload.status).toBe('idle')
   })
 
-  it('should infer layer as worker for unknown agents', () => {
+  it('should infer layer as executor for unknown agents', () => {
     bus.emit(makeEvent({ type: 'task.progress', agentName: 'coding' }))
     const [, payload] = mockSend.mock.calls[0] as [string, AgentActivityEvent]
-    expect(payload.agentLayer).toBe('worker')
+    expect(payload.role).toBe('executor')
   })
 
-  it('should infer layer as manager for _mgr suffixed agents', () => {
+  it('should infer layer as router for _mgr suffixed agents', () => {
     bus.emit(makeEvent({ type: 'task.progress', agentName: 'dev_mgr' }))
     const [, payload] = mockSend.mock.calls[0] as [string, AgentActivityEvent]
-    expect(payload.agentLayer).toBe('manager')
+    expect(payload.role).toBe('router')
   })
 
-  it('should infer layer as director for director-prefixed agents', () => {
+  it('should infer layer as router for director-prefixed agents', () => {
     bus.emit(makeEvent({ type: 'task.progress', agentName: 'director-user-1' }))
     const [, payload] = mockSend.mock.calls[0] as [string, AgentActivityEvent]
-    expect(payload.agentLayer).toBe('director')
+    expect(payload.role).toBe('router')
   })
 
   it('should use hierarchy layer when registered', () => {
@@ -103,7 +103,7 @@ describe('registerAgentEventRelay', () => {
     ])
     bus.emit(makeEvent({ type: 'task.progress', agentName: 'research_mgr' }))
     const [, payload] = mockSend.mock.calls[0] as [string, AgentActivityEvent]
-    expect(payload.agentLayer).toBe('manager')
+    expect(payload.role).toBe('router')
   })
 
   it('should extract description from event data.description', () => {

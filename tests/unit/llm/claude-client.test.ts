@@ -86,7 +86,7 @@ describe('ClaudeClient', () => {
       callCount++
       if (callCount <= 2) {
         const err: any = new Error('Rate limited')
-        return { ok: false, status: 429, json: async () => ({}) } as any
+        return { ok: false, status: 429, text: async () => '', json: async () => ({}) } as any
       }
       return {
         ok: true,
@@ -113,11 +113,12 @@ describe('ClaudeClient', () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue({
       ok: false,
       status: 400,
+      text: async () => '',
       json: async () => ({})
     } as any)
 
     const client = new ClaudeClient(makeConfig())
-    await expect(client.chat(makeRequest())).rejects.toThrow('Claude API error: 400')
+    await expect(client.chat(makeRequest())).rejects.toThrow('claude API error: 400')
   })
 
   it('should support abort signal', async () => {

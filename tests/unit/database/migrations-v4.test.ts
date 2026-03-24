@@ -15,14 +15,14 @@ describe('Migration v3 → v4', () => {
     db.close()
   })
 
-  it('SCHEMA_VERSION should be 4', () => {
-    expect(SCHEMA_VERSION).toBe(4)
+  it('SCHEMA_VERSION should be 7', () => {
+    expect(SCHEMA_VERSION).toBe(7)
   })
 
-  it('fresh install should initialize to v4', () => {
+  it('fresh install should initialize to v7', () => {
     runMigrations(db)
     const row = db.prepare('SELECT version FROM schema_version').get() as { version: number }
-    expect(row.version).toBe(4)
+    expect(row.version).toBe(7)
   })
 
   it('memories table should have confidence column after migration', () => {
@@ -111,13 +111,13 @@ describe('Migration v3 → v4', () => {
     expect(names).toContain('plan_step_id')
   })
 
-  it('schema version should be 4 after incremental migration from v3', () => {
+  it('schema version should be 7 after incremental migration from v3', () => {
     // Simulate a v3 database by running only v1→v3 migrations manually
     // We do this by running runMigrations with a patched version
-    // Instead, we verify the full fresh install path ends at v4
+    // Instead, we verify the full fresh install path ends at v7
     runMigrations(db)
     const row = db.prepare('SELECT version FROM schema_version').get() as { version: number }
-    expect(row.version).toBe(4)
+    expect(row.version).toBe(7)
   })
 
   it('can insert and retrieve agent_memories records', () => {
