@@ -2,14 +2,63 @@ import type { AgentConfig, AgentContext, AgentTask, AgentTaskResult, ToolProgres
 import type { AgentBus } from './AgentBus'
 import type { LLMMessage, ToolDefinition } from '../llm/types'
 import type { ToolResult } from '../tool/types'
+import type { Skill } from '../skill/SkillTypes'
+
+function truncate(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text
+  return text.slice(0, maxChars - 3) + '...'
+}
 
 export class BaseAgent {
   readonly config: AgentConfig
   protected bus: AgentBus
+  private _skills: Skill[] = []
+  private _memoryContext: { agentMemory: string; userMemory: string[] } | null = null
 
   constructor(config: AgentConfig, bus: AgentBus) {
     this.config = config
     this.bus = bus
+  }
+
+  setSkills(skills: Skill[]): void {
+    this._skills = skills
+  }
+
+  setMemoryContext(ctx: { agentMemory: string; userMemory: string[] }): void {
+    this._memoryContext = ctx
+  }
+
+  protected getEnhancedSystemPrompt(): string {
+    let prompt = this.config.systemPrompt
+
+    if (this._skills.length > 0) {
+      const skillsContent = this.buildSkillsSection(this._skills)
+      if (skillsContent) {
+        prompt += '\n\n--- 以下是你的专业技能 ---\n\n' + skillsContent
+      }
+    }
+
+    if (this._memoryContext) {
+      if (this._memoryContext.agentMemory) {
+        prompt += '\n\n--- 工作记忆 ---\n' + truncate(this._memoryContext.agentMemory, 2000)
+      }
+      if (this._memoryContext.userMemory.length > 0) {
+        prompt += '\n\n--- 关于用户 ---\n' + truncate(this._memoryContext.userMemory.join('\n'), 2000)
+      }
+    }
+
+    return prompt
+  }
+
+  private buildSkillsSection(skills: Skill[]): string {
+    const MAX_CHARS = 6000  // ~1500 tokens rough estimate
+    let result = ''
+    for (const skill of skills) {
+      const entry = `## ${skill.name}\n${skill.content}\n\n`
+      if (result.length + entry.length > MAX_CHARS) break
+      result += entry
+    }
+    return result.trim()
   }
 
   async execute(task: AgentTask, context: AgentContext): Promise<AgentTaskResult> {
@@ -151,7 +200,7 @@ export class BaseAgent {
 
   protected buildMessages(task: AgentTask, context: AgentContext): LLMMessage[] {
     const messages: LLMMessage[] = [
-      { role: 'system', content: this.config.systemPrompt }
+      { role: 'system', content: this.getEnhancedSystemPrompt() }
     ]
     if (context.memories.length > 0) {
       messages.push({
