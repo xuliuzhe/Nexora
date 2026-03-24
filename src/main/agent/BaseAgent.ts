@@ -3,6 +3,7 @@ import type { AgentBus } from './AgentBus'
 import type { LLMMessage, ToolDefinition } from '../llm/types'
 import type { ToolResult } from '../tool/types'
 import type { Skill } from '../skill/SkillTypes'
+import { AgentLogger } from './AgentLogger'
 
 function truncate(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text
@@ -63,6 +64,9 @@ export class BaseAgent {
 
   async execute(task: AgentTask, context: AgentContext): Promise<AgentTaskResult> {
     const startTime = Date.now()
+    const layer = (this as any).layer ?? 'worker'
+    AgentLogger.log(this.config.name, layer, 'info', `开始执行任务: ${task.description.slice(0, 100)}`)
+
     this.bus.emit({
       type: 'task.started', agentName: this.config.name,
       taskId: task.id, data: { description: task.description }, timestamp: startTime
@@ -70,6 +74,7 @@ export class BaseAgent {
 
     try {
       if (context.abortSignal?.aborted) {
+        AgentLogger.log(this.config.name, layer, 'warn', '任务已被取消（开始前）')
         return this.cancelledResult(task, startTime)
       }
 
@@ -78,12 +83,16 @@ export class BaseAgent {
         type: 'task.completed', agentName: this.config.name,
         taskId: task.id, data: result, timestamp: Date.now()
       })
-      return { ...result, durationMs: Date.now() - startTime }
+      const durationMs = Date.now() - startTime
+      AgentLogger.log(this.config.name, layer, 'info', `任务完成: ${result.status}`, { durationMs })
+      return { ...result, durationMs }
     } catch (err: any) {
       if (err.name === 'AbortError') {
+        AgentLogger.log(this.config.name, layer, 'warn', '任务已被取消')
         return this.cancelledResult(task, startTime)
       }
 
+      AgentLogger.log(this.config.name, layer, 'error', `任务异常: ${err.message ?? err}`)
       const failResult: AgentTaskResult = {
         taskId: task.id, agentName: this.config.name,
         status: 'failed', output: String(err), summary: `任务失败: ${err}`,

@@ -1,6 +1,7 @@
 import type { LLMClient } from '../llm/types'
 import type { AgentContext } from './types'
 import type { ManagerAgent } from './ManagerAgent'
+import { AgentLogger } from './AgentLogger'
 
 export interface TaskStep {
   id: string
@@ -32,6 +33,7 @@ export class TaskPlanner {
   ) {}
 
   async createPlan(userRequest: string, context: AgentContext): Promise<TaskPlan> {
+    AgentLogger.log('director', 'director', 'info', `TaskPlanner: 正在为 "${userRequest.substring(0, 80)}" 生成计划...`)
     const managerList = Array.from(this.managers.keys())
     const managersDescription = managerList.join(', ')
 

@@ -90,8 +90,14 @@ export const IPC = {
   ONBOARDING_STATUS: 'onboarding:status',
   ONBOARDING_COMPLETE: 'onboarding:complete',
 
+  // Agent logs
+  AGENT_LOG_LIST: 'agent:log:list',
+  AGENT_LOG_NAMES: 'agent:log:names',
+  AGENT_LOG_CLEAR: 'agent:log:clear',
+
   // Real-time event push (main → renderer)
   EVENT_AGENT_ACTIVITY: 'event:agent:activity',
+  EVENT_AGENT_LOG: 'event:agent:log',
   EVENT_CHANNEL_STATUS: 'event:channel:status',
   EVENT_DEBUG_MESSAGE: 'event:debug:message',
   EVENT_NOTIFICATION: 'event:notification',
