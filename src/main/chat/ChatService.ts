@@ -39,6 +39,13 @@ export class ChatService {
   async sendMessage(roomId: string, text: string, userId: string, workspaceId: string): Promise<void> {
     log.info({ roomId, userId, textLen: text.length }, 'sendMessage start')
 
+    // TODO: Agent 直接对话路由
+    // const room = chatRepo.getRoomById(roomId)
+    // if (room?.agent_id) {
+    //   // 直接调用对应 Agent，跳过 Director
+    //   return this.executeDirectAgent(room.agent_id, text, userId, workspaceId, roomId)
+    // }
+
     // 1. Save and emit user message
     const userMsg = this.repo.addMessage({
       roomId, role: 'user', contentType: 'text', content: { text }
