@@ -21,10 +21,15 @@ interface AgentNodeProps {
   agent: AgentNodeData
   selected: boolean
   onClick: () => void
+  /** Live status from IPC events, overrides agent.status when provided */
+  dynamicStatus?: AgentStatus
+  /** Current task description to show under the node when active */
+  currentTask?: string
 }
 
-export function AgentNode({ agent, selected, onClick }: AgentNodeProps) {
-  const statusColor = STATUS_COLORS[agent.status]
+export function AgentNode({ agent, selected, onClick, dynamicStatus, currentTask }: AgentNodeProps) {
+  const effectiveStatus = dynamicStatus ?? agent.status
+  const statusColor = STATUS_COLORS[effectiveStatus]
 
   return (
     <div
@@ -37,11 +42,16 @@ export function AgentNode({ agent, selected, onClick }: AgentNodeProps) {
       </div>
       <div className="topo-node-status">
         <span
-          className={`topo-node-dot${agent.status === 'working' ? ' topo-node-dot--pulse' : ''}`}
+          className={`topo-node-dot${effectiveStatus === 'working' ? ' topo-node-dot--pulse' : ''}`}
           style={{ background: statusColor }}
         />
-        <span className="topo-node-status-text">{STATUS_LABELS[agent.status]}</span>
+        <span className="topo-node-status-text">{STATUS_LABELS[effectiveStatus]}</span>
       </div>
+      {currentTask && effectiveStatus !== 'idle' && (
+        <div className="topo-node-task" title={currentTask}>
+          {currentTask}
+        </div>
+      )}
       {agent.tools.length > 0 && (
         <div className="topo-node-tools">
           {agent.tools.map(t => (

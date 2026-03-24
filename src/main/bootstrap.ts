@@ -45,6 +45,7 @@ import { RunCommandTool } from './tool/builtin/RunCommandTool'
 import { FileOperationTool } from './tool/builtin/FileOperationTool'
 import { HttpRequestTool } from './tool/builtin/HttpRequestTool'
 import { emitToRenderer } from './bridge/eventEmitter'
+import { registerAgentEventRelay } from './bridge/agentEventRelay'
 import { IPC } from '../shared/ipcChannels'
 import { createChatRepo } from './database/repositories/chatRepo'
 import { ChatService } from './chat/ChatService'
@@ -169,6 +170,10 @@ export async function bootstrap(config: AppConfig) {
 
     director.registerHierarchy()
     director.refreshClassifier()
+
+    // Forward all AgentBus events to the renderer in real-time
+    registerAgentEventRelay(director.bus)
+
     return director
   }
 

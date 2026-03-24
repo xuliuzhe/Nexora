@@ -12,4 +12,5 @@ export interface AgentNodeData {
   skills: string[]
   managerName?: string   // for workers
   workerNames?: string[] // for managers
+  currentTask?: string   // live task description from IPC events
 }

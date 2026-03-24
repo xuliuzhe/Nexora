@@ -7,6 +7,8 @@ import { IPC } from '../../../shared/ipcChannels'
 import { RoomList } from './RoomList'
 import { MessageList } from './MessageList'
 import { ChatInput } from './ChatInput'
+import { AgentActivityBar } from '../../components/AgentActivityBar'
+import { MiniTopology } from '../../components/MiniTopology'
 
 export default function ChatRoomPage() {
   const [selectedUserId, setSelectedUserId] = useState<string>()
@@ -107,11 +109,13 @@ export default function ChatRoomPage() {
               {selectedRoomId ? (
                 <>
                   <MessageList messages={messages} loading={loading} status={status} />
+                  <AgentActivityBar roomId={selectedRoomId} />
                   <ChatInput
                     onSend={handleSend}
                     onCancel={cancelExecution}
                     isProcessing={isProcessing}
                   />
+                  <MiniTopology />
                 </>
               ) : (
                 <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-text-3)' }}>
