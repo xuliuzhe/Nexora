@@ -66,7 +66,7 @@ export function createWorkspaceRepo(db: Database.Database) {
         'SELECT COUNT(*) as cnt FROM memories WHERE workspace_id = ?'
       ).get(workspaceId) as { cnt: number }).cnt
       const tasks = (db.prepare(
-        "SELECT COUNT(*) as cnt FROM task_logs WHERE workspace_id = ? AND created_at >= date('now')"
+        'SELECT COUNT(*) as cnt FROM traces WHERE workspace_id = ? AND created_at >= unixepoch() - 86400'
       ).get(workspaceId) as { cnt: number }).cnt
       return { conversations, memories, tasks }
     }

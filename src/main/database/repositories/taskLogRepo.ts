@@ -1,5 +1,5 @@
 /**
- * @deprecated task_logs 表现已重命名为 _legacy_task_logs（见迁移 v7）。
+ * @deprecated task_logs 表现已重命名为 _legacy_task_logs（见迁移 v5→v6）。
  * 新的执行记录系统使用 traces / spans 表，请通过 TraceLogger 和 traceRepo/spanRepo 操作。
  * 本模块保留用于向后兼容，将在下个大版本移除。
  */
@@ -27,15 +27,24 @@ export interface TaskLog {
   completed_at: string | null
 }
 
+/** Returns true when the _legacy_task_logs table exists (i.e. migrated from an older DB). */
+function legacyTableExists(db: Database.Database): boolean {
+  const row = db.prepare(
+    "SELECT name FROM sqlite_master WHERE type='table' AND name='_legacy_task_logs'"
+  ).get()
+  return !!row
+}
+
 export function createTaskLogRepo(db: Database.Database) {
   return {
     create(data: {
       conversationId: string; userId: string; agentName: string; taskType: string;
       inputSummary?: string; llmModel?: string
     }): TaskLog {
+      if (!legacyTableExists(db)) throw new Error('_legacy_task_logs table does not exist on fresh installs; use TraceLogger instead')
       const id = randomUUID()
       db.prepare(`
-        INSERT INTO task_logs (id, conversation_id, user_id, agent_name, task_type, input_summary, status, llm_model)
+        INSERT INTO _legacy_task_logs (id, conversation_id, user_id, agent_name, task_type, input_summary, status, llm_model)
         VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
       `).run(id, data.conversationId, data.userId, data.agentName, data.taskType, data.inputSummary ?? null, data.llmModel ?? null)
       const row = this.getById(id)
@@ -43,21 +52,26 @@ export function createTaskLogRepo(db: Database.Database) {
       return row
     },
     getById(id: string): TaskLog | undefined {
-      return db.prepare('SELECT * FROM task_logs WHERE id = ?').get(id) as TaskLog | undefined
+      if (!legacyTableExists(db)) return undefined
+      return db.prepare('SELECT * FROM _legacy_task_logs WHERE id = ?').get(id) as TaskLog | undefined
     },
     getByConversation(conversationId: string): TaskLog[] {
-      return db.prepare('SELECT * FROM task_logs WHERE conversation_id = ? ORDER BY created_at')
+      if (!legacyTableExists(db)) return []
+      return db.prepare('SELECT * FROM _legacy_task_logs WHERE conversation_id = ? ORDER BY created_at')
         .all(conversationId) as TaskLog[]
     },
     getByUserId(userId: string, limit = 50): TaskLog[] {
-      return db.prepare('SELECT * FROM task_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT ?')
+      if (!legacyTableExists(db)) return []
+      return db.prepare('SELECT * FROM _legacy_task_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT ?')
         .all(userId, limit) as TaskLog[]
     },
     getToday(): TaskLog[] {
-      return db.prepare("SELECT * FROM task_logs WHERE created_at >= date('now') ORDER BY created_at DESC")
+      if (!legacyTableExists(db)) return []
+      return db.prepare("SELECT * FROM _legacy_task_logs WHERE created_at >= date('now') ORDER BY created_at DESC")
         .all() as TaskLog[]
     },
     updateStatus(id: string, status: string, data?: { outputSummary?: string; durationMs?: number; promptTokens?: number; completionTokens?: number }): void {
+      if (!legacyTableExists(db)) return
       const fields = ['status = ?']
       const values: unknown[] = [status]
       if (status === 'completed' || status === 'failed' || status === 'cancelled') {
@@ -68,7 +82,7 @@ export function createTaskLogRepo(db: Database.Database) {
       if (data?.promptTokens !== undefined) { fields.push('prompt_tokens = ?'); values.push(data.promptTokens) }
       if (data?.completionTokens !== undefined) { fields.push('completion_tokens = ?'); values.push(data.completionTokens) }
       values.push(id)
-      db.prepare(`UPDATE task_logs SET ${fields.join(', ')} WHERE id = ?`).run(...values)
+      db.prepare(`UPDATE _legacy_task_logs SET ${fields.join(', ')} WHERE id = ?`).run(...values)
     },
 
     // --- Workspace-scoped methods ---
@@ -76,9 +90,10 @@ export function createTaskLogRepo(db: Database.Database) {
       conversationId: string; userId: string; workspaceId: string; agentName: string; taskType: string;
       inputSummary?: string; llmModel?: string
     }): TaskLog {
+      if (!legacyTableExists(db)) throw new Error('_legacy_task_logs table does not exist on fresh installs; use TraceLogger instead')
       const id = randomUUID()
       db.prepare(`
-        INSERT INTO task_logs (id, conversation_id, user_id, workspace_id, agent_name, task_type, input_summary, status, llm_model)
+        INSERT INTO _legacy_task_logs (id, conversation_id, user_id, workspace_id, agent_name, task_type, input_summary, status, llm_model)
         VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)
       `).run(id, data.conversationId, data.userId, data.workspaceId, data.agentName, data.taskType, data.inputSummary ?? null, data.llmModel ?? null)
       const row = this.getById(id)
@@ -86,11 +101,13 @@ export function createTaskLogRepo(db: Database.Database) {
       return row
     },
     getByWorkspace(workspaceId: string, limit = 50): TaskLog[] {
-      return db.prepare('SELECT * FROM task_logs WHERE workspace_id = ? ORDER BY created_at DESC LIMIT ?')
+      if (!legacyTableExists(db)) return []
+      return db.prepare('SELECT * FROM _legacy_task_logs WHERE workspace_id = ? ORDER BY created_at DESC LIMIT ?')
         .all(workspaceId, limit) as TaskLog[]
     },
     getTodayByWorkspace(workspaceId: string): TaskLog[] {
-      return db.prepare("SELECT * FROM task_logs WHERE workspace_id = ? AND created_at >= date('now') ORDER BY created_at DESC")
+      if (!legacyTableExists(db)) return []
+      return db.prepare("SELECT * FROM _legacy_task_logs WHERE workspace_id = ? AND created_at >= date('now') ORDER BY created_at DESC")
         .all(workspaceId) as TaskLog[]
     }
   }

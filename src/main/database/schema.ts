@@ -131,34 +131,6 @@ CREATE TABLE IF NOT EXISTS agent_configs (
 CREATE INDEX IF NOT EXISTS idx_agent_user ON agent_configs(user_id, is_active);
 CREATE INDEX IF NOT EXISTS idx_agent_ws ON agent_configs(workspace_id);
 
--- 任务日志表（含 token 用量）
-CREATE TABLE IF NOT EXISTS task_logs (
-  id TEXT PRIMARY KEY,
-  conversation_id TEXT NOT NULL,
-  user_id TEXT NOT NULL,
-  workspace_id TEXT,
-  agent_name TEXT NOT NULL,
-  task_type TEXT NOT NULL,
-  input_summary TEXT,
-  output_summary TEXT,
-  status TEXT DEFAULT 'pending' CHECK(status IN ('pending', 'running', 'completed', 'failed', 'cancelled')),
-  duration_ms INTEGER,
-  prompt_tokens INTEGER DEFAULT 0,
-  completion_tokens INTEGER DEFAULT 0,
-  llm_model TEXT,
-  parent_task_id TEXT,
-  agent_layer TEXT,
-  plan_step_id TEXT,
-  created_at TEXT DEFAULT (datetime('now')),
-  completed_at TEXT,
-  FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
-  FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
-);
-CREATE INDEX IF NOT EXISTS idx_task_conv ON task_logs(conversation_id, created_at);
-CREATE INDEX IF NOT EXISTS idx_task_user ON task_logs(user_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_task_status ON task_logs(status);
-CREATE INDEX IF NOT EXISTS idx_task_ws ON task_logs(workspace_id);
-
 -- 聊天室表
 CREATE TABLE IF NOT EXISTS chat_rooms (
   id TEXT PRIMARY KEY,
