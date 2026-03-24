@@ -6,22 +6,25 @@ import type { ChatMessage, ChatEvent, StatusContent } from '../../main/chat/type
 
 export function useChat(roomId: string | undefined) {
   // Pass args as array so useIpc can spread them correctly
-  const { data: history, loading } = useIpc<ChatMessage[]>(
+  const { data: history, loading, refresh } = useIpc<ChatMessage[]>(
     roomId ? IPC.CHAT_HISTORY : (null as any),
-    roomId ? [roomId, 100] : undefined
+    roomId ? [roomId, 100] : undefined,
+    { revalidateOnMount: true, keepPreviousData: true }
   )
   const [liveMessages, setLiveMessages] = useState<ChatMessage[]>([])
   const [status, setStatus] = useState<StatusContent | null>(null)
   const prevRoomId = useRef(roomId)
 
-  // Reset live messages when room changes
+  // Reset live messages when room changes, and force refresh history from DB
   useEffect(() => {
     if (prevRoomId.current !== roomId) {
       setLiveMessages([])
       setStatus(null)
       prevRoomId.current = roomId
+      // Force SWR to refetch history from database
+      if (roomId) refresh()
     }
-  }, [roomId])
+  }, [roomId, refresh])
 
   // Listen for chat events
   useIpcEvent<ChatEvent>(IPC.CHAT_EVENT, useCallback((event: ChatEvent) => {
