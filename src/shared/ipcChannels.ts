@@ -1,7 +1,7 @@
 /** Shape of the agent activity events emitted via EVENT_AGENT_ACTIVITY */
 export interface AgentActivityEvent {
   agentName: string
-  agentLayer: 'director' | 'manager' | 'worker'
+  role: 'router' | 'executor'
   status: 'idle' | 'working' | 'waiting' | 'collaborating' | 'error' | 'completed'
   eventType: string
   taskId: string
@@ -42,6 +42,9 @@ export const IPC = {
   AGENT_CONFIG_DELETE: 'agent:config:delete',
   AGENT_TEMPLATE_LIST: 'agent:template:list',
   AGENT_TOPOLOGY_STATE: 'agent:topology:state',
+  AGENT_SKILLS_BIND: 'agent:skills:bind',
+  AGENT_SKILLS_UNBIND: 'agent:skills:unbind',
+  AGENT_SKILLS_LIST: 'agent:skills:list',
 
   // Conversation
   CONV_LIST: 'conv:list',
