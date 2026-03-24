@@ -104,6 +104,15 @@ export const IPC = {
   AGENT_LOG_NAMES: 'agent:log:names',
   AGENT_LOG_CLEAR: 'agent:log:clear',
 
+  // Trace / Span
+  TRACE_LIST: 'trace:list',
+  TRACE_GET: 'trace:get',
+  TRACE_EXPORT: 'trace:export',
+  SPAN_DETAIL: 'span:detail',
+  COST_ANALYSIS: 'cost:analysis',
+  EVENT_TRACE_UPDATE: 'event:trace:update',
+  EVENT_SPAN_UPDATE: 'event:span:update',
+
   // Real-time event push (main → renderer)
   EVENT_AGENT_ACTIVITY: 'event:agent:activity',
   EVENT_AGENT_LOG: 'event:agent:log',
