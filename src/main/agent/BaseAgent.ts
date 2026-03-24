@@ -3,6 +3,7 @@ import type { AgentBus } from './AgentBus'
 import type { LLMMessage, ToolDefinition } from '../llm/types'
 import type { ToolResult } from '../tool/types'
 import type { Skill } from '../skill/SkillTypes'
+import type { TraceLogger } from '../log/TraceLogger'
 import { AgentLogger } from './AgentLogger'
 
 function truncate(text: string, maxChars: number): string {
@@ -15,6 +16,9 @@ export class BaseAgent {
   protected bus: AgentBus
   private _skills: Skill[] = []
   private _memoryContext: { agentMemory: string; userMemory: string[] } | null = null
+  private _traceLogger: TraceLogger | null = null
+  private _currentTraceId: string | undefined
+  private _currentSpanId: string | undefined
 
   constructor(config: AgentConfig, bus: AgentBus) {
     this.config = config
@@ -23,6 +27,15 @@ export class BaseAgent {
 
   setSkills(skills: Skill[]): void {
     this._skills = skills
+  }
+
+  setTraceLogger(logger: TraceLogger): void {
+    this._traceLogger = logger
+  }
+
+  setCurrentTrace(traceId: string, parentSpanId?: string): void {
+    this._currentTraceId = traceId
+    this._currentSpanId = parentSpanId
   }
 
   setMemoryContext(ctx: { agentMemory: string; userMemory: string[] }): void {
@@ -67,6 +80,16 @@ export class BaseAgent {
     const layer = (this as any).layer ?? 'worker'
     AgentLogger.log(this.config.name, layer, 'info', `开始执行任务: ${task.description.slice(0, 100)}`)
 
+    let spanId: string | undefined
+    if (this._traceLogger && this._currentTraceId) {
+      spanId = this._traceLogger.startSpan(this._currentTraceId, {
+        agentName: this.config.name,
+        spanType: 'agent_run',
+        name: `${this.config.name}: ${task.description.slice(0, 80)}`,
+        input: task.description,
+      })
+    }
+
     this.bus.emit({
       type: 'task.started', agentName: this.config.name,
       taskId: task.id, data: { description: task.description }, timestamp: startTime
@@ -75,6 +98,9 @@ export class BaseAgent {
     try {
       if (context.abortSignal?.aborted) {
         AgentLogger.log(this.config.name, layer, 'warn', '任务已被取消（开始前）')
+        if (spanId && this._traceLogger) {
+          this._traceLogger.endSpan(spanId, { status: 'cancelled', output: '任务已取消（开始前）' })
+        }
         return this.cancelledResult(task, startTime)
       }
 
@@ -85,14 +111,33 @@ export class BaseAgent {
       })
       const durationMs = Date.now() - startTime
       AgentLogger.log(this.config.name, layer, 'info', `任务完成: ${result.status}`, { durationMs })
+      if (spanId && this._traceLogger) {
+        this._traceLogger.endSpan(spanId, {
+          status: 'completed',
+          output: result.output,
+          durationMs,
+          promptTokens: result.usage?.promptTokens,
+          completionTokens: result.usage?.completionTokens,
+        })
+      }
       return { ...result, durationMs }
     } catch (err: any) {
       if (err.name === 'AbortError') {
         AgentLogger.log(this.config.name, layer, 'warn', '任务已被取消')
+        if (spanId && this._traceLogger) {
+          this._traceLogger.endSpan(spanId, { status: 'cancelled', output: '任务已取消', durationMs: Date.now() - startTime })
+        }
         return this.cancelledResult(task, startTime)
       }
 
       AgentLogger.log(this.config.name, layer, 'error', `任务异常: ${err.message ?? err}`)
+      if (spanId && this._traceLogger) {
+        this._traceLogger.endSpan(spanId, {
+          status: 'failed',
+          output: String(err),
+          durationMs: Date.now() - startTime,
+        })
+      }
       const failResult: AgentTaskResult = {
         taskId: task.id, agentName: this.config.name,
         status: 'failed', output: String(err), summary: `任务失败: ${err}`,
@@ -115,6 +160,20 @@ export class BaseAgent {
     let totalUsage = { promptTokens: 0, completionTokens: 0 }
 
     for (let round = 0; round < maxRounds; round++) {
+      let llmSpanId: string | undefined
+      if (this._traceLogger && this._currentTraceId) {
+        llmSpanId = this._traceLogger.startSpan(this._currentTraceId, {
+          agentName: this.config.name,
+          spanType: 'llm_call',
+          name: `LLM round ${round}`,
+          input: JSON.stringify(messages.slice(-2).map(m => ({
+            role: m.role,
+            content: typeof m.content === 'string' ? m.content.slice(0, 200) : '...'
+          }))),
+          parentSpanId: this._currentSpanId,
+        })
+      }
+
       const response = await context.llmClient.chat({
         messages,
         tools: toolDefs.length > 0 ? toolDefs : undefined,
@@ -123,6 +182,15 @@ export class BaseAgent {
       })
       totalUsage.promptTokens += response.usage.promptTokens
       totalUsage.completionTokens += response.usage.completionTokens
+
+      if (llmSpanId && this._traceLogger) {
+        this._traceLogger.endSpan(llmSpanId, {
+          status: 'completed',
+          output: response.content?.slice(0, 500),
+          promptTokens: response.usage.promptTokens,
+          completionTokens: response.usage.completionTokens,
+        })
+      }
 
       if (response.finishReason !== 'tool_calls' || !response.toolCalls?.length) {
         return {
@@ -151,7 +219,25 @@ export class BaseAgent {
           status: 'calling'
         })
 
+        let toolSpanId: string | undefined
+        if (this._traceLogger && this._currentTraceId) {
+          toolSpanId = this._traceLogger.startSpan(this._currentTraceId, {
+            agentName: this.config.name,
+            spanType: 'tool_call',
+            name: `${toolCall.function.name}`,
+            input: toolCall.function.arguments,
+            parentSpanId: this._currentSpanId,
+          })
+        }
+
         const result = await this.executeTool(toolCall.function.name, args, context)
+
+        if (toolSpanId && this._traceLogger) {
+          this._traceLogger.endSpan(toolSpanId, {
+            status: result.success ? 'completed' : 'failed',
+            output: result.output?.slice(0, 2000),
+          })
+        }
 
         context.onProgress?.({
           taskId: task.id, agentName: this.config.name,
