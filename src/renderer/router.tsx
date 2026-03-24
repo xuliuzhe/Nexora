@@ -11,6 +11,7 @@ import LogsPage from './pages/logs/LogsPage'
 import SettingsPage from './pages/settings/SettingsPage'
 import ChatRoomPage from './pages/chat/ChatRoomPage'
 import OnboardingPage from './pages/onboarding/OnboardingPage'
+import TopologyPage from './pages/topology/TopologyPage'
 
 export const router = createHashRouter([
   {
@@ -22,6 +23,7 @@ export const router = createHashRouter([
       { path: 'workspaces', Component: WorkspacesPage },
       { path: 'agents', Component: AgentListPage },
       { path: 'agents/:id', Component: AgentConfigPage },
+      { path: 'topology', Component: TopologyPage },
       { path: 'conversations', Component: ConversationsPage },
       { path: 'logs', Component: LogsPage },
       { path: 'settings', Component: SettingsPage },

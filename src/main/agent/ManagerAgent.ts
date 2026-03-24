@@ -1,8 +1,11 @@
 import { BaseAgent } from './BaseAgent'
+import { createChildLogger } from '../logger'
 import type { WorkerAgent } from './WorkerAgent'
 import type { AgentConfig, AgentContext, AgentTask, AgentTaskResult } from './types'
 import type { AgentBus } from './AgentBus'
 import { randomUUID } from 'crypto'
+
+const log = createChildLogger('manager-agent')
 
 export interface ManagerAgentOptions {
   directorName: string
@@ -70,7 +73,55 @@ export class ManagerAgent extends BaseAgent {
   }
 
   /**
-   * If workers are available, delegate to the first one.
+   * 带回退的任务委托：
+   * 1. 依次尝试所有已注册的 Worker
+   * 2. 若所有 Worker 均失败（throw 或返回 status: 'failed'），则由 Manager 自行执行（self-fallback）
+   */
+  async delegateToWorkerWithFallback(
+    task: AgentTask,
+    context: AgentContext
+  ): Promise<AgentTaskResult> {
+    const workers = this.listWorkers()
+
+    for (const worker of workers) {
+      try {
+        const result = await this.delegateToWorker(worker.config.name, task, context)
+        // 若 worker 返回成功结果，立即返回
+        if (result.status !== 'failed') {
+          return result
+        }
+        log.warn(
+          {
+            manager: this.config.name,
+            worker: worker.config.name,
+            taskId: task.id,
+            output: result.output
+          },
+          'Worker 返回失败结果，尝试下一个 Worker'
+        )
+      } catch (error) {
+        log.warn(
+          {
+            manager: this.config.name,
+            worker: worker.config.name,
+            taskId: task.id,
+            error: error instanceof Error ? error.message : String(error)
+          },
+          'Worker 执行失败，尝试下一个 Worker'
+        )
+        // 继续尝试下一个 Worker
+      }
+    }
+
+    // 所有 Worker 均失败，由 Manager 自行执行
+    log.warn(
+      { manager: this.config.name, taskId: task.id },
+      '所有 Worker 均失败，Manager 自行执行（self-fallback）'
+    )
+    return this.execute(task, context)
+  }
+
+  /**
    * Otherwise, fall back to executing the task directly (BaseAgent.execute).
    * This handles cases like DataManager where no workers exist in Phase 1.
    */

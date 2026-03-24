@@ -25,6 +25,10 @@ import { CodingAgent } from './agent/builtin/CodingAgent'
 import { ResearchAgent } from './agent/builtin/ResearchAgent'
 import { FileAgent } from './agent/builtin/FileAgent'
 import { SummaryAgent } from './agent/builtin/SummaryAgent'
+import { TestAgent } from './agent/builtin/workers/TestAgent'
+import { DesignAgent } from './agent/builtin/workers/DesignAgent'
+import { ETLAgent } from './agent/builtin/workers/ETLAgent'
+import { VizAgent } from './agent/builtin/workers/VizAgent'
 import { LongTermMemory } from './memory/LongTermMemory'
 import { ShortTermMemory } from './memory/ShortTermMemory'
 import { MemoryRetriever } from './memory/MemoryRetriever'
@@ -145,17 +149,23 @@ export async function bootstrap(config: AppConfig) {
     researchMgr.registerWorker(new SummaryAgent(director.bus))
     director.registerManager(researchMgr)
 
-    // DevManager with CodingAgent + FileAgent workers
+    // DevManager with CodingAgent + FileAgent + TestAgent workers
     const devMgr = new DevManager(director.bus)
     devMgr.registerWorker(new CodingAgent(director.bus))
     devMgr.registerWorker(new FileAgent(director.bus))
+    devMgr.registerWorker(new TestAgent(director.bus))
     director.registerManager(devMgr)
 
-    // ContentManager — no workers in Phase 1
-    director.registerManager(new ContentManager(director.bus))
+    // ContentManager with DesignAgent worker
+    const contentMgr = new ContentManager(director.bus)
+    contentMgr.registerWorker(new DesignAgent(director.bus))
+    director.registerManager(contentMgr)
 
-    // DataManager — no workers in Phase 1
-    director.registerManager(new DataManager(director.bus))
+    // DataManager with ETLAgent + VizAgent workers
+    const dataMgr = new DataManager(director.bus)
+    dataMgr.registerWorker(new ETLAgent(director.bus))
+    dataMgr.registerWorker(new VizAgent(director.bus))
+    director.registerManager(dataMgr)
 
     director.registerHierarchy()
     director.refreshClassifier()

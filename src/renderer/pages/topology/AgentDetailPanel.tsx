@@ -1,0 +1,118 @@
+import { Tag, Descriptions } from '@arco-design/web-react'
+import { IconClose } from '@arco-design/web-react/icon'
+import type { AgentNodeData, AgentStatus } from './types'
+
+const STATUS_COLORS: Record<AgentStatus, string> = {
+  idle: '#6b7280',
+  working: '#22c55e',
+  waiting: '#eab308',
+  collaborating: '#a855f7',
+  error: '#ef4444',
+}
+
+const STATUS_LABELS: Record<AgentStatus, string> = {
+  idle: '空闲',
+  working: '工作中',
+  waiting: '等待中',
+  collaborating: '协作中',
+  error: '异常',
+}
+
+const LAYER_LABELS: Record<string, string> = {
+  director: '总监层',
+  manager: '经理层',
+  worker: '员工层',
+}
+
+interface AgentDetailPanelProps {
+  agent: AgentNodeData | null
+  onClose: () => void
+}
+
+export function AgentDetailPanel({ agent, onClose }: AgentDetailPanelProps) {
+  if (!agent) return null
+
+  return (
+    <div className="topo-detail">
+      <div className="topo-detail-header">
+        <div className="topo-detail-title">
+          <span className="topo-detail-icon">{agent.icon}</span>
+          <span>{agent.displayName}</span>
+        </div>
+        <button className="topo-detail-close" onClick={onClose}>
+          <IconClose />
+        </button>
+      </div>
+
+      <div className="topo-detail-body">
+        <Descriptions
+          column={1}
+          size="small"
+          labelStyle={{ color: 'var(--text-secondary)', paddingRight: 16 }}
+          data={[
+            { label: '内部名称', value: agent.name },
+            { label: '层级', value: LAYER_LABELS[agent.layer] ?? agent.layer },
+            {
+              label: '状态',
+              value: (
+                <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span
+                    style={{
+                      width: 8, height: 8, borderRadius: '50%',
+                      background: STATUS_COLORS[agent.status], display: 'inline-block',
+                    }}
+                  />
+                  {STATUS_LABELS[agent.status]}
+                </span>
+              ),
+            },
+            {
+              label: '上级',
+              value: agent.managerName ?? (agent.layer === 'director' ? '无（最高层）' : '-'),
+            },
+          ]}
+        />
+
+        <div className="topo-detail-section">
+          <div className="topo-detail-section-title">描述</div>
+          <div className="topo-detail-section-content">{agent.description}</div>
+        </div>
+
+        <div className="topo-detail-section">
+          <div className="topo-detail-section-title">能力</div>
+          <div className="topo-detail-tags">
+            {agent.capabilities.map(c => (
+              <Tag key={c} size="small" color="green">{c}</Tag>
+            ))}
+            {agent.capabilities.length === 0 && (
+              <span className="topo-detail-empty">无</span>
+            )}
+          </div>
+        </div>
+
+        <div className="topo-detail-section">
+          <div className="topo-detail-section-title">工具</div>
+          <div className="topo-detail-tags">
+            {agent.tools.map(t => (
+              <Tag key={t} size="small" color="arcoblue">{t}</Tag>
+            ))}
+            {agent.tools.length === 0 && (
+              <span className="topo-detail-empty">无</span>
+            )}
+          </div>
+        </div>
+
+        {agent.workerNames && agent.workerNames.length > 0 && (
+          <div className="topo-detail-section">
+            <div className="topo-detail-section-title">下属员工</div>
+            <div className="topo-detail-tags">
+              {agent.workerNames.map(w => (
+                <Tag key={w} size="small" color="purple">{w}</Tag>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

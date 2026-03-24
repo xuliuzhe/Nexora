@@ -8,6 +8,7 @@ import { registerSettingsBridge } from './settingsBridge'
 import { registerChannelBridge } from './channelBridge'
 import { registerWorkspaceBridge } from './workspaceBridge'
 import { registerChatBridge } from './chatBridge'
+import { registerTopologyBridge } from './topologyBridge'
 import type { BridgeDeps } from './types'
 
 export { emitToRenderer } from './eventEmitter'
@@ -24,4 +25,5 @@ export function registerAllBridges(deps: BridgeDeps): void {
   registerChannelBridge(deps)
   registerWorkspaceBridge(deps)
   registerChatBridge(deps)
+  registerTopologyBridge()
 }
