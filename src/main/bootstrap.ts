@@ -196,7 +196,7 @@ export async function bootstrap(config: AppConfig) {
 
   // 5.5 Chat service
   const chatEmitter = new ChatEventEmitter()
-  const chatService = new ChatService(repos.chat, directorFactory, chatEmitter)
+  const chatService = new ChatService(repos.chat, directorFactory, chatEmitter, agentRepo)
   log.info('Chat service initialized')
 
   // 5.6 Skill system

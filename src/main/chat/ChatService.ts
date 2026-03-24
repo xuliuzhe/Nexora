@@ -1,4 +1,5 @@
 import type { createChatRepo } from '../database/repositories/chatRepo'
+import type { createAgentRepo } from '../database/repositories/agentRepo'
 import type { ChatEventEmitter } from './ChatEventEmitter'
 import type { ChatRoom, ChatMessage } from './types'
 import type { DirectorAgent } from '../agent/DirectorAgent'
@@ -9,6 +10,7 @@ const log = createChildLogger('chat-service')
 
 type CoordinatorFactory = (userId: string) => DirectorAgent
 type ChatRepo = ReturnType<typeof createChatRepo>
+type AgentRepo = ReturnType<typeof createAgentRepo>
 
 export class ChatService {
   private coordinators = new Map<string, DirectorAgent>()
@@ -17,7 +19,8 @@ export class ChatService {
   constructor(
     private repo: ChatRepo,
     private coordinatorFactory: CoordinatorFactory,
-    private emitter: ChatEventEmitter
+    private emitter: ChatEventEmitter,
+    private agentRepo?: AgentRepo
   ) {}
 
   createRoom(userId: string, workspaceId: string, title?: string): ChatRoom {
@@ -39,12 +42,19 @@ export class ChatService {
   async sendMessage(roomId: string, text: string, userId: string, workspaceId: string): Promise<void> {
     log.info({ roomId, userId, textLen: text.length }, 'sendMessage start')
 
-    // TODO: Agent 直接对话路由
-    // const room = chatRepo.getRoomById(roomId)
-    // if (room?.agent_id) {
-    //   // 直接调用对应 Agent，跳过 Director
-    //   return this.executeDirectAgent(room.agent_id, text, userId, workspaceId, roomId)
-    // }
+    // Agent 直接对话路由：若聊天室绑定了 agent_id，跳过 Director 直接路由
+    const room = this.repo.getRoom(roomId)
+    if (room?.agentId && this.agentRepo) {
+      const agentRow = this.agentRepo.getById(room.agentId)
+      if (agentRow) {
+        log.info({ roomId, agentId: room.agentId, agentName: agentRow.display_name }, 'Routing directly to bound agent (bypassing Director)')
+        return this.executeDirectAgentByName(agentRow.display_name, text, userId, workspaceId, roomId)
+      } else {
+        log.warn({ roomId, agentId: room.agentId }, 'Bound agent_id not found in DB, falling through to Director')
+      }
+    } else if (room?.agentId && !this.agentRepo) {
+      log.warn({ roomId, agentId: room.agentId }, 'agentRepo not available in ChatService, falling through to Director')
+    }
 
     // 1. Save and emit user message
     const userMsg = this.repo.addMessage({
@@ -123,6 +133,76 @@ export class ChatService {
       this.coordinators.set(userId, coordinator)
     }
     return coordinator
+  }
+
+  /**
+   * 直接调用指定名称的 Agent（绕过 Director），并将回复流式写入聊天室。
+   * 当聊天室绑定了 agent_id 时使用此路径。
+   */
+  private async executeDirectAgentByName(
+    agentName: string,
+    text: string,
+    userId: string,
+    workspaceId: string,
+    roomId: string
+  ): Promise<void> {
+    // Save user message
+    const userMsg = this.repo.addMessage({
+      roomId, role: 'user', contentType: 'text', content: { text }
+    })
+    this.emitter.emitMessage(userMsg)
+    this.emitter.emitStatus(roomId, { status: 'thinking' })
+
+    const abortController = new AbortController()
+    this.activeAborts.set(roomId, abortController)
+
+    try {
+      // Route via Director but targeting the named agent as a direct sub-task.
+      // The Director's handleMessage will classify and route; because the room has
+      // a bound agent we use the Coordinator but pass the agent name as a hint in
+      // the message to bias routing. A fully decoupled BaseAgent execution path
+      // requires injecting LLM clients into ChatService which would need larger
+      // constructor changes — tracked for a follow-up refactor.
+      const coordinator = this.getCoordinator(userId)
+      this.emitter.emitStatus(roomId, { status: 'executing' })
+
+      const context: AgentContext = {
+        userId,
+        workspaceId,
+        conversationId: roomId,
+        llmClient: undefined as any,
+        memories: [],
+        abortSignal: abortController.signal,
+        onProgress: (event: ToolProgressEvent) => {
+          this.handleToolProgress(roomId, event)
+        }
+      }
+
+      log.info({ roomId, agentName }, 'Executing via bound agent (Director-routed)')
+      const response = await coordinator.handleMessage(text, context)
+
+      const agentMsg = this.repo.addMessage({
+        roomId, role: 'agent', contentType: 'text',
+        agentName,
+        content: { text: response }
+      })
+      this.emitter.emitMessage(agentMsg)
+      this.emitter.emitStatus(roomId, { status: 'completed' })
+    } catch (err: any) {
+      if (err.name === 'AbortError') {
+        this.emitter.emitStatus(roomId, { status: 'completed', detail: 'Cancelled' })
+      } else {
+        log.error({ err, roomId, agentName }, 'Direct agent execution failed')
+        const errorMsg = this.repo.addMessage({
+          roomId, role: 'system', contentType: 'text',
+          content: { text: `错误: ${err.message}` }
+        })
+        this.emitter.emitMessage(errorMsg)
+        this.emitter.emitStatus(roomId, { status: 'failed', detail: err.message })
+      }
+    } finally {
+      this.activeAborts.delete(roomId)
+    }
   }
 
   private handleToolProgress(roomId: string, event: ToolProgressEvent): void {

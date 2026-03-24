@@ -11,6 +11,7 @@ function rowToRoom(row: ChatRoomRow): ChatRoom {
     userId: row.user_id,
     workspaceId: row.workspace_id,
     title: row.title,
+    agentId: row.agent_id ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at
   }

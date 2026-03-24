@@ -6,6 +6,7 @@ export interface ChatRoom {
   userId: string
   workspaceId: string
   title: string
+  agentId?: string
   createdAt: number
   updatedAt: number
 }
@@ -32,6 +33,7 @@ export interface ChatRoomRow {
   user_id: string
   workspace_id: string
   title: string
+  agent_id: string | null
   created_at: number
   updated_at: number
 }
