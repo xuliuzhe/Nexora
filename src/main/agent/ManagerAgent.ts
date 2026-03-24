@@ -48,7 +48,7 @@ export class ManagerAgent extends BaseAgent {
       throw new Error(`Worker not found: ${workerName}`)
     }
 
-    AgentLogger.log(this.config.name, 'manager', 'info', `委派任务给 ${workerName}: ${task.description.slice(0, 80)}`)
+    AgentLogger.log(this.config.name, 'executor', 'info', `委派任务给 ${workerName}: ${task.description.slice(0, 80)}`)
 
     this.bus.emit({
       type: 'task.assign',
@@ -62,7 +62,7 @@ export class ManagerAgent extends BaseAgent {
 
     const result = await worker.execute(task, context)
 
-    AgentLogger.log(this.config.name, 'manager', 'info', `${workerName} 完成: ${result.status}`)
+    AgentLogger.log(this.config.name, 'executor', 'info', `${workerName} 完成: ${result.status}`)
 
     this.bus.emit({
       type: 'task.report',
@@ -152,7 +152,7 @@ export class ManagerAgent extends BaseAgent {
     timeoutMs = 120_000
   ): Promise<unknown> {
     const collabId = randomUUID()
-    AgentLogger.log(this.config.name, 'manager', 'info', `向 ${peerName} 发起协作请求`)
+    AgentLogger.log(this.config.name, 'executor', 'info', `向 ${peerName} 发起协作请求`)
 
     return new Promise((resolve, reject) => {
       let timer: ReturnType<typeof setTimeout> | undefined

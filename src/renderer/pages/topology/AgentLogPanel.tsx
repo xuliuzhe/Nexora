@@ -26,12 +26,11 @@ function levelColor(level: string): string {
   }
 }
 
-/** Color by agent layer */
-function layerColor(layer: string): string {
-  switch (layer) {
-    case 'director': return '#ef4444'
-    case 'manager': return '#3b82f6'
-    case 'worker': return '#22c55e'
+/** Color by agent role */
+function layerColor(role: string): string {
+  switch (role) {
+    case 'router': return '#ef4444'
+    case 'executor': return '#3b82f6'
     default: return 'var(--text-secondary)'
   }
 }
@@ -159,7 +158,7 @@ export function AgentLogPanel({ collapsed, onToggle }: { collapsed: boolean; onT
               <span className="agent-log-ts">{formatTs(entry.timestamp)}</span>
               <span
                 className="agent-log-agent"
-                style={{ color: layerColor(entry.agentLayer) }}
+                style={{ color: layerColor(entry.role) }}
               >
                 [{entry.agentName}]
               </span>

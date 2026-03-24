@@ -40,7 +40,7 @@ export class WorkerAgent extends BaseAgent {
    * 具体做法：先尝试带超时的 run()，若超时或失败则重试整个 super.execute 流程。
    */
   async execute(task: AgentTask, context: AgentContext): Promise<AgentTaskResult> {
-    AgentLogger.log(this.config.name, 'worker', 'info', `开始工作: ${task.description.slice(0, 80)}`)
+    AgentLogger.log(this.config.name, 'executor', 'info', `开始工作: ${task.description.slice(0, 80)}`)
     return FaultHandler.withRetry(
       () =>
         FaultHandler.withTimeout(
@@ -51,7 +51,7 @@ export class WorkerAgent extends BaseAgent {
         maxRetries: 2,
         timeoutMs: this.timeoutMs,
         onRetry: (attempt, error) => {
-          AgentLogger.log(this.config.name, 'worker', 'warn', `重试第 ${attempt} 次: ${error.message}`)
+          AgentLogger.log(this.config.name, 'executor', 'warn', `重试第 ${attempt} 次: ${error.message}`)
           log.warn(
             { taskId: task.id, agent: this.config.name, attempt, error: error.message },
             'WorkerAgent 执行失败，准备重试'
@@ -68,7 +68,7 @@ export class WorkerAgent extends BaseAgent {
   private async runWithFaultCheck(task: AgentTask, context: AgentContext): Promise<AgentTaskResult> {
     const result = await super.execute(task, context)
     if (result.status === 'failed') {
-      AgentLogger.log(this.config.name, 'worker', 'error', `执行失败: ${result.output?.slice(0, 100) || '未知错误'}`)
+      AgentLogger.log(this.config.name, 'executor', 'error', `执行失败: ${result.output?.slice(0, 100) || '未知错误'}`)
       throw new Error(result.output || '任务执行失败')
     }
     return result

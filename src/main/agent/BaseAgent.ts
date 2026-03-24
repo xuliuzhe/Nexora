@@ -77,8 +77,9 @@ export class BaseAgent {
 
   async execute(task: AgentTask, context: AgentContext): Promise<AgentTaskResult> {
     const startTime = Date.now()
-    const layer = (this as any).layer ?? 'worker'
-    AgentLogger.log(this.config.name, layer, 'info', `开始执行任务: ${task.description.slice(0, 100)}`)
+    const rawLayer = (this as any).layer ?? 'worker'
+    const role = rawLayer === 'director' ? 'router' : 'executor'
+    AgentLogger.log(this.config.name, role, 'info', `开始执行任务: ${task.description.slice(0, 100)}`)
 
     let spanId: string | undefined
     if (this._traceLogger && this._currentTraceId) {
@@ -97,7 +98,7 @@ export class BaseAgent {
 
     try {
       if (context.abortSignal?.aborted) {
-        AgentLogger.log(this.config.name, layer, 'warn', '任务已被取消（开始前）')
+        AgentLogger.log(this.config.name, role, 'warn', '任务已被取消（开始前）')
         if (spanId && this._traceLogger) {
           this._traceLogger.endSpan(spanId, { status: 'cancelled', output: '任务已取消（开始前）' })
         }
@@ -110,7 +111,7 @@ export class BaseAgent {
         taskId: task.id, data: result, timestamp: Date.now()
       })
       const durationMs = Date.now() - startTime
-      AgentLogger.log(this.config.name, layer, 'info', `任务完成: ${result.status}`, { durationMs })
+      AgentLogger.log(this.config.name, role, 'info', `任务完成: ${result.status}`, { durationMs })
       if (spanId && this._traceLogger) {
         this._traceLogger.endSpan(spanId, {
           status: 'completed',
@@ -123,14 +124,14 @@ export class BaseAgent {
       return { ...result, durationMs }
     } catch (err: any) {
       if (err.name === 'AbortError') {
-        AgentLogger.log(this.config.name, layer, 'warn', '任务已被取消')
+        AgentLogger.log(this.config.name, role, 'warn', '任务已被取消')
         if (spanId && this._traceLogger) {
           this._traceLogger.endSpan(spanId, { status: 'cancelled', output: '任务已取消', durationMs: Date.now() - startTime })
         }
         return this.cancelledResult(task, startTime)
       }
 
-      AgentLogger.log(this.config.name, layer, 'error', `任务异常: ${err.message ?? err}`)
+      AgentLogger.log(this.config.name, role, 'error', `任务异常: ${err.message ?? err}`)
       if (spanId && this._traceLogger) {
         this._traceLogger.endSpan(spanId, {
           status: 'failed',

@@ -1,0 +1,175 @@
+<h2>设计第 3 部分：Skills 系统（从 DeerFlow 移植）</h2>
+<p class="subtitle">Markdown 定义的可扩展能力模块，按需加载到 Agent 上下文</p>
+
+<div class="section">
+  <h3>Skills 目录结构</h3>
+  <div class="mockup">
+    <div class="mockup-header">项目根目录下新增 skills/ 文件夹</div>
+    <div class="mockup-body" style="font-family:monospace;font-size:13px;line-height:2">
+      <div style="color:#888">nexora/</div>
+      <div style="color:#888">&nbsp;&nbsp;skills/</div>
+      <div style="color:#0f3460">&nbsp;&nbsp;&nbsp;&nbsp;builtin/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;# 内置 Skills（随项目发布）</div>
+      <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;research/</div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;SKILL.md &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;# 技能定义文件</div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;resources/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;# 参考资料、模板</div>
+      <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;report-generation/</div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;SKILL.md</div>
+      <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;coding/</div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;SKILL.md</div>
+      <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;data-analysis/</div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;SKILL.md</div>
+      <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;writing/</div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;SKILL.md</div>
+      <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;slide-creation/</div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;SKILL.md</div>
+      <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;testing/</div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;SKILL.md</div>
+      <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;visualization/</div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;SKILL.md</div>
+      <div style="color:#0f3460">&nbsp;&nbsp;&nbsp;&nbsp;custom/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;# 用户自定义 Skills</div>
+      <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;my-custom-skill/</div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;SKILL.md</div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>SKILL.md 格式</h3>
+  <div class="mockup">
+    <div class="mockup-header">YAML Frontmatter + Markdown 内容</div>
+    <div class="mockup-body" style="font-family:monospace;font-size:12px;line-height:1.9">
+      <div style="color:#888">---</div>
+      <div><span style="color:#e94560">name:</span> Research &amp; Analysis</div>
+      <div><span style="color:#e94560">description:</span> 深度信息搜集、竞品分析和研究报告生成</div>
+      <div><span style="color:#e94560">version:</span> 1.0.0</div>
+      <div><span style="color:#e94560">author:</span> Nexora Team</div>
+      <div><span style="color:#e94560">allowed-tools:</span></div>
+      <div>&nbsp;&nbsp;- HttpRequest</div>
+      <div>&nbsp;&nbsp;- FileOperation</div>
+      <div><span style="color:#e94560">allowed-agents:</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888"># 新增：哪些 Agent 可以使用</span></div>
+      <div>&nbsp;&nbsp;- research_mgr</div>
+      <div>&nbsp;&nbsp;- search_agent</div>
+      <div>&nbsp;&nbsp;- analyst_agent</div>
+      <div><span style="color:#e94560">tags:</span> [research, analysis, report]</div>
+      <div style="color:#888">---</div>
+      <div style="color:#888;margin-top:8px"># Research &amp; Analysis Skill</div>
+      <div style="color:#aaa;margin-top:4px">## 工作流程</div>
+      <div style="color:#aaa">1. 明确研究目标和范围</div>
+      <div style="color:#aaa">2. 多源信息搜集（网页、文档、API）</div>
+      <div style="color:#aaa">3. 信息交叉验证和去重</div>
+      <div style="color:#aaa">4. 深度分析和洞察提取</div>
+      <div style="color:#aaa">5. 生成结构化研究报告</div>
+      <div style="color:#aaa;margin-top:8px">## 最佳实践</div>
+      <div style="color:#aaa">- 至少使用 3 个不同来源交叉验证</div>
+      <div style="color:#aaa">- 区分事实和观点</div>
+      <div style="color:#aaa">- ...</div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>SkillLoader 核心逻辑</h3>
+  <div class="mockup">
+    <div class="mockup-header">TypeScript 实现：src/main/skill/SkillLoader.ts</div>
+    <div class="mockup-body" style="font-family:monospace;font-size:12px;line-height:1.9">
+      <div style="color:#888">// Skill 类型定义</div>
+      <div style="color:#e94560">interface Skill {</div>
+      <div>&nbsp;&nbsp;name: string</div>
+      <div>&nbsp;&nbsp;description: string</div>
+      <div>&nbsp;&nbsp;version: string</div>
+      <div>&nbsp;&nbsp;author?: string</div>
+      <div>&nbsp;&nbsp;allowedTools: string[]</div>
+      <div>&nbsp;&nbsp;allowedAgents: string[] &nbsp;&nbsp;<span style="color:#888">// 哪些 Agent 能用</span></div>
+      <div>&nbsp;&nbsp;tags: string[]</div>
+      <div>&nbsp;&nbsp;content: string &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">// Markdown 正文</span></div>
+      <div>&nbsp;&nbsp;skillDir: string</div>
+      <div>&nbsp;&nbsp;category: 'builtin' | 'custom'</div>
+      <div>&nbsp;&nbsp;enabled: boolean</div>
+      <div style="color:#e94560">}</div>
+      <div style="color:#888;margin-top:12px">// SkillLoader</div>
+      <div style="color:#e94560">class SkillLoader {</div>
+      <div>&nbsp;&nbsp;loadAll(skillsPath): Skill[] &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">// 扫描目录加载所有</span></div>
+      <div>&nbsp;&nbsp;loadForAgent(agentName): Skill[] &nbsp;&nbsp;&nbsp;<span style="color:#888">// 按 Agent 过滤</span></div>
+      <div>&nbsp;&nbsp;getEnabled(): Skill[] &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">// 只返回已启用的</span></div>
+      <div>&nbsp;&nbsp;parseSkillFile(path): Skill &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">// 解析单个 SKILL.md</span></div>
+      <div>&nbsp;&nbsp;setEnabled(name, enabled): void &nbsp;&nbsp;&nbsp;<span style="color:#888">// 启用/禁用</span></div>
+      <div style="color:#e94560">}</div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>Skills 按需注入机制</h3>
+  <div class="mockup">
+    <div class="mockup-header">Skills 如何融入 Agent 执行流程</div>
+    <div class="mockup-body" style="font-size:13px;line-height:2">
+      <div style="color:#888">// 注入时机：Agent 构建 system prompt 时</div>
+      <div style="margin-top:8px">
+        <span style="color:#e94560">1.</span> Agent.getSystemPrompt() 被调用
+      </div>
+      <div>
+        <span style="color:#e94560">2.</span> SkillLoader.loadForAgent(this.name) 获取该 Agent 可用的 Skills
+      </div>
+      <div>
+        <span style="color:#e94560">3.</span> 过滤出 enabled 的 Skills
+      </div>
+      <div>
+        <span style="color:#e94560">4.</span> 将 Skill.content 注入 system prompt 末尾
+      </div>
+      <div style="margin-top:12px;padding:12px;background:#1a1a2e;border-radius:8px;font-family:monospace;font-size:12px">
+        <div style="color:#888">// system prompt 结构</div>
+        <div style="color:#aaa">你是 ResearchManager，负责管理研究团队...</div>
+        <div style="color:#aaa">你的下属：SearchAgent, AnalystAgent</div>
+        <div style="color:#aaa">你可用的工具：HttpRequest, FileOperation</div>
+        <div style="color:#aaa;margin-top:8px">--- 以下是你的专业技能 ---</div>
+        <div style="color:#16c79a;margin-top:4px">## Research & Analysis Skill</div>
+        <div style="color:#16c79a">1. 明确研究目标和范围</div>
+        <div style="color:#16c79a">2. 多源信息搜集...</div>
+        <div style="color:#16c79a">...</div>
+      </div>
+      <div style="margin-top:12px;color:#aaa;font-size:12px">
+        <strong>按需加载的好处：</strong>只注入当前 Agent 需要的 Skills，不浪费 context window。
+        一个 WorkerAgent 可能只加载 1 个 Skill，而 ManagerAgent 可能加载 2-3 个。
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>Skills 启用状态持久化</h3>
+  <div class="mockup">
+    <div class="mockup-header">存储在 SQLite 数据库中（复用现有 DB 层）</div>
+    <div class="mockup-body" style="font-family:monospace;font-size:12px;line-height:1.9">
+      <div style="color:#888">-- 新增表：skill_configs</div>
+      <div style="color:#e94560">CREATE TABLE skill_configs (</div>
+      <div>&nbsp;&nbsp;id &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;INTEGER PRIMARY KEY,</div>
+      <div>&nbsp;&nbsp;name &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;TEXT NOT NULL UNIQUE, <span style="color:#888">-- skill 名称</span></div>
+      <div>&nbsp;&nbsp;enabled &nbsp;&nbsp;&nbsp;&nbsp;BOOLEAN DEFAULT 1,</div>
+      <div>&nbsp;&nbsp;workspace_id TEXT, &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">-- NULL = 全局</span></div>
+      <div>&nbsp;&nbsp;config_json &nbsp;TEXT, &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">-- 自定义参数</span></div>
+      <div>&nbsp;&nbsp;updated_at &nbsp;DATETIME DEFAULT CURRENT_TIMESTAMP</div>
+      <div style="color:#e94560">);</div>
+      <div style="color:#888;margin-top:12px">-- 与 DeerFlow 的区别：</div>
+      <div style="color:#aaa">-- DeerFlow 用 extensions_config.json（文件）</div>
+      <div style="color:#aaa">-- Nexora 用 SQLite（复用已有数据库层，支持 workspace 隔离）</div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>Skills 管理 API（IPC Bridge）</h3>
+  <div class="mockup">
+    <div class="mockup-header">前端通过 IPC 管理 Skills</div>
+    <div class="mockup-body" style="font-family:monospace;font-size:12px;line-height:1.9">
+      <div style="color:#888">// 新增 IPC 通道（src/shared/ipcChannels.ts）</div>
+      <div style="color:#e94560">SKILL_LIST &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;// 列出所有 Skills</div>
+      <div style="color:#e94560">SKILL_GET &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;// 获取单个 Skill 详情（含 Markdown 内容）</div>
+      <div style="color:#e94560">SKILL_TOGGLE &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;// 启用/禁用</div>
+      <div style="color:#e94560">SKILL_INSTALL &nbsp;&nbsp;&nbsp;&nbsp;// 安装自定义 Skill（从 .zip 或目录）</div>
+      <div style="color:#e94560">SKILL_UNINSTALL &nbsp;&nbsp;// 卸载自定义 Skill</div>
+      <div style="color:#888;margin-top:8px">// 前端页面：Settings → Skills 管理标签页</div>
+      <div style="color:#aaa">// 展示所有 Skills 的名称、描述、启用状态开关</div>
+      <div style="color:#aaa">// 支持拖入 .zip 文件安装自定义 Skill</div>
+    </div>
+  </div>
+</div>

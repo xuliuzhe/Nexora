@@ -1,0 +1,100 @@
+<h2>多层级 Agent 协作：架构方案对比</h2>
+<p class="subtitle">3 种方案各有侧重，请选择最贴合你需求的方向</p>
+
+<div class="options">
+  <div class="option" data-choice="a" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>树形指挥链（推荐）</h3>
+      <p><strong>核心思路：</strong>基于现有 CoordinatorAgent 扩展，引入 ManagerAgent 中间层</p>
+      <div class="mockup" style="margin:12px 0;padding:16px;background:#1a1a2e;border-radius:8px;font-family:monospace;font-size:13px;line-height:1.8">
+        <div style="color:#e94560">DirectorAgent（总监）</div>
+        <div style="color:#888">  ├─ IntentClassifier → 判断任务类型</div>
+        <div style="color:#888">  ├─ TaskPlanner → 拆解为子任务</div>
+        <div style="color:#888">  └─ 分配给经理↓</div>
+        <div style="color:#0f3460;margin-top:4px">  ├── ResearchManager（研究经理）</div>
+        <div style="color:#888">  │     ├─ SearchAgent（搜索员）</div>
+        <div style="color:#888">  │     └─ AnalystAgent（分析员）</div>
+        <div style="color:#0f3460">  ├── DevManager（开发经理）</div>
+        <div style="color:#888">  │     ├─ CodingAgent（编码员）</div>
+        <div style="color:#888">  │     └─ TestAgent（测试员）</div>
+        <div style="color:#0f3460">  ├── ContentManager（内容经理）</div>
+        <div style="color:#888">  │     ├─ WriterAgent（写手）</div>
+        <div style="color:#888">  │     └─ DesignAgent（设计师）</div>
+        <div style="color:#0f3460">  └── DataManager（数据经理）</div>
+        <div style="color:#888">        ├─ ETLAgent（数据处理）</div>
+        <div style="color:#888">        └─ VizAgent（可视化）</div>
+      </div>
+      <div class="pros-cons" style="margin-top:8px">
+        <div class="pros"><h4>优势</h4><ul>
+          <li>改动最小，复用现有 CoordinatorAgent 逻辑</li>
+          <li>层级清晰，调试容易</li>
+          <li>经理之间通过 AgentBus 协作</li>
+        </ul></div>
+        <div class="cons"><h4>劣势</h4><ul>
+          <li>层级固定，灵活性一般</li>
+          <li>经理角色需要预定义</li>
+        </ul></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="option" data-choice="b" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>图编排引擎</h3>
+      <p><strong>核心思路：</strong>构建类似 LangGraph 的有向图执行引擎，Agent 作为节点，消息作为边</p>
+      <div class="mockup" style="margin:12px 0;padding:16px;background:#1a1a2e;border-radius:8px;font-family:monospace;font-size:13px;line-height:1.8">
+        <div style="color:#e94560">AgentGraph（执行引擎）</div>
+        <div style="color:#888">  ├─ addNode("director", DirectorAgent)</div>
+        <div style="color:#888">  ├─ addNode("research_mgr", ResearchManager)</div>
+        <div style="color:#888">  ├─ addNode("dev_mgr", DevManager)</div>
+        <div style="color:#888">  ├─ addEdge("director" → "research_mgr")</div>
+        <div style="color:#888">  ├─ addEdge("director" → "dev_mgr")</div>
+        <div style="color:#888">  ├─ addConditionalEdge("research_mgr" → ...)</div>
+        <div style="color:#888">  └─ compile() → 可执行图</div>
+      </div>
+      <div class="pros-cons" style="margin-top:8px">
+        <div class="pros"><h4>优势</h4><ul>
+          <li>极其灵活，任意拓扑结构</li>
+          <li>条件分支、循环、并行都支持</li>
+          <li>与 DeerFlow/LangGraph 理念一致</li>
+        </ul></div>
+        <div class="cons"><h4>劣势</h4><ul>
+          <li>实现复杂度最高</li>
+          <li>等于从头造一个 LangGraph</li>
+          <li>调试困难</li>
+        </ul></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="option" data-choice="c" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content">
+      <h3>递归委派模式</h3>
+      <p><strong>核心思路：</strong>统一 Agent 接口，任何 Agent 都可以递归地委派子任务给其他 Agent</p>
+      <div class="mockup" style="margin:12px 0;padding:16px;background:#1a1a2e;border-radius:8px;font-family:monospace;font-size:13px;line-height:1.8">
+        <div style="color:#e94560">DelegatingAgent（可委派的 Agent 基类）</div>
+        <div style="color:#888">  ├─ execute(task) → 自己处理 or 委派</div>
+        <div style="color:#888">  ├─ delegate(subTask, targetAgent) → 递归</div>
+        <div style="color:#888">  ├─ collaborate(request, peerAgent) → 横向协作</div>
+        <div style="color:#888">  └─ maxDepth: 3 → 防止无限递归</div>
+        <div style="color:#888;margin-top:8px">Director.delegate("研究竞品") → ResearchMgr</div>
+        <div style="color:#888">  ResearchMgr.delegate("搜索") → SearchAgent</div>
+        <div style="color:#888">  ResearchMgr.collaborate("分析数据") → DataMgr</div>
+      </div>
+      <div class="pros-cons" style="margin-top:8px">
+        <div class="pros"><h4>优势</h4><ul>
+          <li>统一接口，概念简洁</li>
+          <li>天然支持经理间协作</li>
+          <li>深度可控（maxDepth）</li>
+        </ul></div>
+        <div class="cons"><h4>劣势</h4><ul>
+          <li>需要重构现有 SubAgent 基类</li>
+          <li>递归调试需要好的日志支持</li>
+        </ul></div>
+      </div>
+    </div>
+  </div>
+</div>

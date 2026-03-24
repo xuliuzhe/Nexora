@@ -3,7 +3,7 @@ export type LogLevel = 'info' | 'warn' | 'error' | 'debug'
 export interface AgentLogEntry {
   timestamp: number
   agentName: string
-  agentLayer: 'director' | 'manager' | 'worker'
+  role: 'router' | 'executor'
   level: LogLevel
   message: string
   data?: unknown
@@ -16,7 +16,7 @@ export class AgentLogger {
 
   static log(
     agentName: string,
-    agentLayer: string,
+    role: string,
     level: LogLevel,
     message: string,
     data?: unknown
@@ -24,7 +24,7 @@ export class AgentLogger {
     const entry: AgentLogEntry = {
       timestamp: Date.now(),
       agentName,
-      agentLayer: agentLayer as AgentLogEntry['agentLayer'],
+      role: role as AgentLogEntry['role'],
       level,
       message,
       data

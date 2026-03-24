@@ -1,0 +1,163 @@
+<h2>设计第 2 部分：Agent 间通信与协作机制</h2>
+<p class="subtitle">纵向指令链 + 横向协作通道，基于现有 AgentBus 扩展</p>
+
+<div class="section">
+  <h3>通信拓扑</h3>
+  <div class="mockup">
+    <div class="mockup-header">三种通信通道</div>
+    <div class="mockup-body" style="font-size:13px;line-height:1.8">
+      <div style="display:flex;gap:24px;flex-wrap:wrap">
+        <div style="flex:1;min-width:200px;padding:12px;border:1px solid #333;border-radius:8px">
+          <div style="color:#e94560;font-weight:bold;margin-bottom:8px">① 纵向指令链 ↕</div>
+          <div style="color:#aaa">Director ↔ Manager ↔ Worker</div>
+          <ul style="margin:8px 0;padding-left:16px;color:#ccc;font-size:12px">
+            <li>任务下达（上→下）</li>
+            <li>进度汇报（下→上）</li>
+            <li>结果提交（下→上）</li>
+            <li>异常上报（下→上）</li>
+          </ul>
+          <div style="color:#666;font-size:11px">事件：task.assign, task.progress, task.complete, task.error</div>
+        </div>
+        <div style="flex:1;min-width:200px;padding:12px;border:1px solid #333;border-radius:8px">
+          <div style="color:#0f3460;font-weight:bold;margin-bottom:8px">② 横向协作通道 ↔</div>
+          <div style="color:#aaa">Manager ↔ Manager</div>
+          <ul style="margin:8px 0;padding-left:16px;color:#ccc;font-size:12px">
+            <li>请求协作（A→B）</li>
+            <li>共享数据（A→B）</li>
+            <li>协作响应（B→A）</li>
+          </ul>
+          <div style="color:#666;font-size:11px">事件：collab.request, collab.data, collab.response</div>
+        </div>
+        <div style="flex:1;min-width:200px;padding:12px;border:1px solid #333;border-radius:8px">
+          <div style="color:#16c79a;font-weight:bold;margin-bottom:8px">③ 广播通道 📢</div>
+          <div style="color:#aaa">Director → All</div>
+          <ul style="margin:8px 0;padding-left:16px;color:#ccc;font-size:12px">
+            <li>全局上下文更新</li>
+            <li>优先级调整</li>
+            <li>任务取消</li>
+          </ul>
+          <div style="color:#666;font-size:11px">事件：broadcast.context, broadcast.cancel</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>AgentBus 扩展设计</h3>
+  <div class="mockup">
+    <div class="mockup-header">在现有 AgentBus 上新增的能力</div>
+    <div class="mockup-body" style="font-family:monospace;font-size:12px;line-height:2">
+      <div style="color:#888">// 现有 AgentBus 事件（保留）</div>
+      <div>task.started, task.progress, task.completed, task.failed</div>
+      <div>collaboration.request, collaboration.response</div>
+      <div style="color:#888;margin-top:12px">// 新增事件</div>
+      <div style="color:#e94560">
+        <div>task.assign &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;// 上级→下级：分配任务</div>
+        <div>task.report &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;// 下级→上级：进度/结果汇报</div>
+        <div>collab.request &nbsp;&nbsp;// 经理→经理：请求协作</div>
+        <div>collab.data &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;// 经理→经理：共享中间数据</div>
+        <div>collab.response &nbsp;// 经理→经理：协作结果</div>
+        <div>broadcast.context // 总监→全体：上下文更新</div>
+        <div>broadcast.cancel &nbsp;// 总监→全体：取消任务</div>
+      </div>
+      <div style="color:#888;margin-top:12px">// 新增订阅维度</div>
+      <div style="color:#0f3460">
+        <div>bus.onFromSuperior(agentName, handler) &nbsp;// 只听上级消息</div>
+        <div>bus.onFromSubordinate(agentName, handler) // 只听下级消息</div>
+        <div>bus.onFromPeer(agentName, handler) &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;// 只听同级消息</div>
+        <div>bus.broadcast(event, data) &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;// 全局广播</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>横向协作流程示例</h3>
+  <div class="mockup">
+    <div class="mockup-header">研究经理请数据经理分析数据</div>
+    <div class="mockup-body" style="font-family:monospace;font-size:12px;line-height:2.2">
+      <div style="color:#888">// 场景：研究经理搜集到数据，需要数据经理做深度分析</div>
+      <div style="color:#888">// 协作不需要经过总监审批，但总监能监听到协作事件</div>
+      <div style="margin-top:8px">
+        <span style="color:#0f3460">ResearchMgr</span>
+        <span style="color:#666"> ──collab.request──▶ </span>
+        <span style="color:#0f3460">DataMgr</span>
+      </div>
+      <div style="color:#aaa;font-size:11px;padding-left:20px">{ from: "research_mgr", to: "data_mgr", type: "analyze",</div>
+      <div style="color:#aaa;font-size:11px;padding-left:22px">&nbsp; payload: { data: [...], prompt: "分析趋势" } }</div>
+      <div style="margin-top:4px">
+        <span style="color:#0f3460">DataMgr</span>
+        <span style="color:#888"> 收到请求 → 分配给 ETLAgent 处理</span>
+      </div>
+      <div style="margin-top:4px">
+        <span style="color:#0f3460">DataMgr</span>
+        <span style="color:#666"> ──collab.response──▶ </span>
+        <span style="color:#0f3460">ResearchMgr</span>
+      </div>
+      <div style="color:#aaa;font-size:11px;padding-left:20px">{ from: "data_mgr", result: { charts: [...], insights: [...] } }</div>
+      <div style="margin-top:8px;color:#888;border-top:1px solid #333;padding-top:8px">
+        <span style="color:#e94560">Director</span>
+        <span style="color:#666"> 旁听到 collab.request/response，记录协作日志，不干预</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>任务生命周期</h3>
+  <div class="mockup">
+    <div class="mockup-header">一个任务从用户输入到最终产出的完整流程</div>
+    <div class="mockup-body" style="font-family:monospace;font-size:12px;line-height:2">
+      <div><span style="color:#16c79a">用户</span> "帮我分析竞品并生成报告"</div>
+      <div style="color:#888">&nbsp;&nbsp;│</div>
+      <div><span style="color:#e94560">Director</span> classify → "research" + "content"</div>
+      <div><span style="color:#e94560">Director</span> plan → [子任务1: 竞品调研, 子任务2: 撰写报告]</div>
+      <div style="color:#888">&nbsp;&nbsp;│</div>
+      <div><span style="color:#e94560">Director</span> ─assign→ <span style="color:#0f3460">ResearchMgr</span>（子任务1）</div>
+      <div><span style="color:#0f3460">ResearchMgr</span> ─assign→ SearchAgent（搜索竞品信息）</div>
+      <div><span style="color:#0f3460">ResearchMgr</span> ─assign→ AnalystAgent（分析搜索结果）</div>
+      <div><span style="color:#0f3460">ResearchMgr</span> ─collab→ <span style="color:#0f3460">DataMgr</span>（请求数据可视化）</div>
+      <div><span style="color:#0f3460">ResearchMgr</span> ─report→ <span style="color:#e94560">Director</span>（调研完成）</div>
+      <div style="color:#888">&nbsp;&nbsp;│</div>
+      <div><span style="color:#e94560">Director</span> ─assign→ <span style="color:#0f3460">ContentMgr</span>（子任务2，附带调研结果）</div>
+      <div><span style="color:#0f3460">ContentMgr</span> ─assign→ WriterAgent（撰写报告）</div>
+      <div><span style="color:#0f3460">ContentMgr</span> ─assign→ DesignAgent（排版美化）</div>
+      <div><span style="color:#0f3460">ContentMgr</span> ─report→ <span style="color:#e94560">Director</span>（报告完成）</div>
+      <div style="color:#888">&nbsp;&nbsp;│</div>
+      <div><span style="color:#e94560">Director</span> 汇总 → <span style="color:#16c79a">用户</span>（最终报告）</div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>并发控制</h3>
+  <div class="mockup">
+    <div class="mockup-header">任务并行与串行策略</div>
+    <div class="mockup-body" style="font-size:13px;line-height:1.8">
+      <div style="display:flex;gap:16px;flex-wrap:wrap">
+        <div style="flex:1;min-width:200px">
+          <div style="color:#e94560;font-weight:bold">串行（有依赖）</div>
+          <div style="color:#aaa;font-size:12px;margin-top:4px">
+            子任务2 依赖子任务1 的结果时，Director 按顺序分配<br>
+            例：先调研再写报告
+          </div>
+        </div>
+        <div style="flex:1;min-width:200px">
+          <div style="color:#0f3460;font-weight:bold">并行（无依赖）</div>
+          <div style="color:#aaa;font-size:12px;margin-top:4px">
+            多个子任务独立时，Director 同时分配给不同经理<br>
+            例：同时搜索 + 准备模板
+          </div>
+        </div>
+        <div style="flex:1;min-width:200px">
+          <div style="color:#16c79a;font-weight:bold">限流</div>
+          <div style="color:#aaa;font-size:12px;margin-top:4px">
+            复用现有 ConcurrencyLimiter（默认 3 并发）<br>
+            经理级别也有自己的限流器
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

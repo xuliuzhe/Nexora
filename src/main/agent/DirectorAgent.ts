@@ -165,11 +165,11 @@ export class DirectorAgent {
 
   async handleMessage(message: string, context: AgentContext): Promise<string> {
     log.info({ userId: this.userId, msgLen: message.length }, 'Handling message')
-    AgentLogger.log('director', 'director', 'info', `收到用户消息: ${message.substring(0, 100)}`)
+    AgentLogger.log('director', 'router', 'info', `收到用户消息: ${message.substring(0, 100)}`)
 
     const intent = await this.classifier.classify(message)
     log.debug({ intent: intent.type, agent: intent.agentName }, 'Intent classified')
-    AgentLogger.log('director', 'director', 'info', `意图分类: ${intent.type}${intent.agentName ? ` → ${intent.agentName}` : ''}`)
+    AgentLogger.log('director', 'router', 'info', `意图分类: ${intent.type}${intent.agentName ? ` → ${intent.agentName}` : ''}`)
 
     if (intent.type === 'quick_answer') {
       return this.quickAnswer(message, context)
@@ -259,7 +259,7 @@ export class DirectorAgent {
 
   private async executeMultiAgent(message: string, context: AgentContext): Promise<string> {
     const plan = await this.planner.createPlan(message, context)
-    AgentLogger.log('director', 'director', 'info', `创建执行计划: ${plan.steps.length} 个步骤`, { steps: plan.steps.map(s => s.description) })
+    AgentLogger.log('director', 'router', 'info', `创建执行计划: ${plan.steps.length} 个步骤`, { steps: plan.steps.map(s => s.description) })
 
     const planResult = await this.planExecutor.execute(plan)
 

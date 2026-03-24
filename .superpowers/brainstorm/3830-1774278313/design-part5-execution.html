@@ -1,0 +1,195 @@
+<h2>设计第 5 部分：TaskPlanner、错误处理与文件结构</h2>
+<p class="subtitle">任务拆解引擎、容错机制以及代码组织变更</p>
+
+<div class="section">
+  <h3>TaskPlanner 执行引擎</h3>
+  <div class="mockup">
+    <div class="mockup-header">Director 使用 LLM 将用户请求拆解为任务树</div>
+    <div class="mockup-body" style="font-family:monospace;font-size:12px;line-height:2">
+      <div style="color:#888">// TaskPlanner 输入：用户请求 + 可用经理列表 + 可用Skills</div>
+      <div style="color:#888">// TaskPlanner 输出：TaskPlan（任务树）</div>
+      <div style="margin-top:8px;color:#e94560">interface TaskPlan {</div>
+      <div>&nbsp;&nbsp;goal: string &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">// 最终目标</span></div>
+      <div>&nbsp;&nbsp;steps: TaskStep[] &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">// 执行步骤</span></div>
+      <div style="color:#e94560">}</div>
+      <div style="margin-top:4px;color:#e94560">interface TaskStep {</div>
+      <div>&nbsp;&nbsp;id: string</div>
+      <div>&nbsp;&nbsp;description: string</div>
+      <div>&nbsp;&nbsp;assignTo: string &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">// 经理名称</span></div>
+      <div>&nbsp;&nbsp;dependsOn: string[] &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">// 依赖的步骤 ID</span></div>
+      <div>&nbsp;&nbsp;priority: 'high'|'medium'|'low'</div>
+      <div>&nbsp;&nbsp;expectedOutput: string &nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">// 期望产出描述</span></div>
+      <div style="color:#e94560">}</div>
+      <div style="margin-top:12px;color:#888">// 示例：用户说 "分析竞品并生成PPT报告"</div>
+      <div style="color:#aaa">{</div>
+      <div style="color:#aaa">&nbsp;&nbsp;goal: "竞品分析 PPT 报告",</div>
+      <div style="color:#aaa">&nbsp;&nbsp;steps: [</div>
+      <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;{ id:"s1", description:"搜集竞品信息",</div>
+      <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;assignTo:"research_mgr", dependsOn:[], priority:"high" },</div>
+      <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;{ id:"s2", description:"数据分析和可视化",</div>
+      <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;assignTo:"data_mgr", dependsOn:["s1"], priority:"high" },</div>
+      <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;{ id:"s3", description:"撰写报告并制作PPT",</div>
+      <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;assignTo:"content_mgr", dependsOn:["s1","s2"], priority:"medium" }</div>
+      <div style="color:#aaa">&nbsp;&nbsp;]</div>
+      <div style="color:#aaa">}</div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>执行调度器</h3>
+  <div class="mockup">
+    <div class="mockup-header">PlanExecutor：根据依赖关系调度任务</div>
+    <div class="mockup-body" style="font-family:monospace;font-size:12px;line-height:2">
+      <div style="color:#e94560">class PlanExecutor {</div>
+      <div>&nbsp;&nbsp;<span style="color:#888">// 核心调度逻辑</span></div>
+      <div>&nbsp;&nbsp;async execute(plan: TaskPlan): Promise&lt;PlanResult&gt; {</div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">// 1. 拓扑排序，找出可并行的步骤</span></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;readySteps = getStepsWithNoDeps(plan)</div>
+      <div>&nbsp;&nbsp;</div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">// 2. 并行执行无依赖的步骤</span></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;await Promise.all(readySteps.map(s =></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;this.assignToManager(s)</div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;))</div>
+      <div>&nbsp;&nbsp;</div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">// 3. 步骤完成后，解锁依赖它的后续步骤</span></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">// 4. 重复直到所有步骤完成</span></div>
+      <div>&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">// 5. 汇总所有结果</span></div>
+      <div>&nbsp;&nbsp;}</div>
+      <div style="color:#e94560">}</div>
+      <div style="margin-top:12px;color:#888">// 执行时序示例</div>
+      <div style="display:flex;gap:4px;align-items:center;margin-top:4px">
+        <div style="background:#e94560;color:#fff;padding:4px 8px;border-radius:4px;font-size:11px">s1:研究</div>
+        <div style="color:#666">──▶</div>
+        <div style="display:flex;flex-direction:column;gap:2px">
+          <div style="background:#0f3460;color:#fff;padding:4px 8px;border-radius:4px;font-size:11px">s2:数据分析</div>
+        </div>
+        <div style="color:#666">──▶</div>
+        <div style="background:#16c79a;color:#fff;padding:4px 8px;border-radius:4px;font-size:11px">s3:报告</div>
+      </div>
+      <div style="color:#aaa;font-size:11px;margin-top:4px">&nbsp;&nbsp;&nbsp;(串行：s1 → s2 → s3，因为每步都依赖前一步)</div>
+      <div style="margin-top:12px;display:flex;gap:4px;align-items:center">
+        <div style="display:flex;flex-direction:column;gap:2px">
+          <div style="background:#e94560;color:#fff;padding:4px 8px;border-radius:4px;font-size:11px">s1:研究</div>
+          <div style="background:#0f3460;color:#fff;padding:4px 8px;border-radius:4px;font-size:11px">s2:准备模板</div>
+        </div>
+        <div style="color:#666">──▶</div>
+        <div style="background:#16c79a;color:#fff;padding:4px 8px;border-radius:4px;font-size:11px">s3:合并报告</div>
+      </div>
+      <div style="color:#aaa;font-size:11px;margin-top:4px">&nbsp;&nbsp;&nbsp;(并行：s1 和 s2 同时执行，s3 等两者都完成)</div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>错误处理与容错</h3>
+  <div class="mockup">
+    <div class="mockup-header">三层容错机制</div>
+    <div class="mockup-body" style="font-size:13px;line-height:1.8">
+      <div style="display:flex;gap:16px;flex-wrap:wrap">
+        <div style="flex:1;min-width:200px;padding:12px;border:1px solid #333;border-radius:8px">
+          <div style="color:#e94560;font-weight:bold">Worker 层容错</div>
+          <ul style="margin:8px 0;padding-left:16px;color:#aaa;font-size:12px">
+            <li><strong>自动重试</strong> — LLM 调用失败最多重试 2 次</li>
+            <li><strong>超时保护</strong> — 单次执行上限 5 分钟</li>
+            <li><strong>上报经理</strong> — 重试失败后上报 manager</li>
+          </ul>
+        </div>
+        <div style="flex:1;min-width:200px;padding:12px;border:1px solid #333;border-radius:8px">
+          <div style="color:#0f3460;font-weight:bold">Manager 层容错</div>
+          <ul style="margin:8px 0;padding-left:16px;color:#aaa;font-size:12px">
+            <li><strong>换人重试</strong> — Worker A 失败，尝试 Worker B</li>
+            <li><strong>降级处理</strong> — 用自己（经理）直接执行</li>
+            <li><strong>上报总监</strong> — 无法恢复时上报 director</li>
+          </ul>
+        </div>
+        <div style="flex:1;min-width:200px;padding:12px;border:1px solid #333;border-radius:8px">
+          <div style="color:#16c79a;font-weight:bold">Director 层容错</div>
+          <ul style="margin:8px 0;padding-left:16px;color:#aaa;font-size:12px">
+            <li><strong>重新规划</strong> — 调整 plan，绕过失败步骤</li>
+            <li><strong>换经理</strong> — 将任务转给其他经理</li>
+            <li><strong>通知用户</strong> — 无法自动恢复时，告知用户并请求指导</li>
+          </ul>
+        </div>
+      </div>
+      <div style="margin-top:16px;font-family:monospace;font-size:12px;line-height:2;padding:12px;background:#1a1a2e;border-radius:8px">
+        <div style="color:#888">// 错误冒泡流程</div>
+        <div><span style="color:#aaa">Worker 失败</span> <span style="color:#666">→ 重试 2 次 →</span> <span style="color:#aaa">Manager 处理</span> <span style="color:#666">→ 换人/降级 →</span> <span style="color:#aaa">Director 处理</span> <span style="color:#666">→ 重新规划 →</span> <span style="color:#e94560">通知用户</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>监控与日志</h3>
+  <div class="mockup">
+    <div class="mockup-header">任务执行全链路可观测</div>
+    <div class="mockup-body" style="font-family:monospace;font-size:12px;line-height:1.9">
+      <div style="color:#888">// 复用现有 task_logs 表，增加层级信息</div>
+      <div style="color:#e94560">ALTER TABLE task_logs ADD COLUMN</div>
+      <div>&nbsp;&nbsp;parent_task_id TEXT; &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">-- 父任务 ID（形成任务树）</span></div>
+      <div style="color:#e94560">ALTER TABLE task_logs ADD COLUMN</div>
+      <div>&nbsp;&nbsp;agent_layer TEXT; &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">-- 'director'|'manager'|'worker'</span></div>
+      <div style="color:#e94560">ALTER TABLE task_logs ADD COLUMN</div>
+      <div>&nbsp;&nbsp;plan_step_id TEXT; &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">-- 对应 TaskPlan 中的步骤 ID</span></div>
+      <div style="margin-top:12px;color:#888">// 前端 TaskLogs 页面增强</div>
+      <div style="color:#aaa">// 树形展示：总监任务 → 经理子任务 → 员工工作项</div>
+      <div style="color:#aaa">// 实时状态：进行中 / 成功 / 失败 / 重试中</div>
+      <div style="color:#aaa">// 耗时统计：每层执行时长、token 消耗</div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>文件结构变更</h3>
+  <div class="mockup">
+    <div class="mockup-header">src/main/ 目录变更总览</div>
+    <div class="mockup-body" style="font-family:monospace;font-size:12px;line-height:1.9">
+      <div style="color:#888">src/main/</div>
+      <div style="color:#888">&nbsp;&nbsp;agent/</div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;BaseAgent.ts &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">新增：抽象基类</span></div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;DirectorAgent.ts &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">新增：总监（继承 BaseAgent）</span></div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;ManagerAgent.ts &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">新增：经理抽象基类</span></div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;WorkerAgent.ts &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">新增：员工基类</span></div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;TaskPlanner.ts &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">新增：任务规划器</span></div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;PlanExecutor.ts &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">新增：计划执行器</span></div>
+      <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;AgentBus.ts &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">修改：增加层级通信</span></div>
+      <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;AgentRegistry.ts &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">修改：支持层级注册</span></div>
+      <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;IntentClassifier.ts &nbsp;&nbsp;&nbsp;<span style="color:#888">修改：适配经理层级</span></div>
+      <div style="color:#888">&nbsp;&nbsp;&nbsp;&nbsp;builtin/</div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;managers/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">新增目录</span></div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;ResearchManager.ts</div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;DevManager.ts</div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;ContentManager.ts</div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;DataManager.ts</div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;workers/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">新增目录</span></div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;SearchAgent.ts</div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;AnalystAgent.ts</div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;CodingAgent.ts &nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">现有改造</span></div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;TestAgent.ts</div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;WriterAgent.ts</div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;DesignAgent.ts</div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;ETLAgent.ts</div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;VizAgent.ts</div>
+      <div style="color:#888;margin-top:8px">&nbsp;&nbsp;skill/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#16c79a">新增目录</span></div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;SkillLoader.ts</div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;SkillTypes.ts</div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;SkillRepository.ts</div>
+      <div style="color:#888;margin-top:8px">&nbsp;&nbsp;memory/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">修改</span></div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;MemoryExtractor.ts &nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">新增：自动事实提取</span></div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;MemoryUpdateQueue.ts &nbsp;&nbsp;<span style="color:#888">新增：去抖队列</span></div>
+      <div style="color:#16c79a">&nbsp;&nbsp;&nbsp;&nbsp;AgentMemory.ts &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">新增：Agent 级记忆</span></div>
+      <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;LongTermMemory.ts &nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">修改：增加置信度</span></div>
+      <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;ShortTermMemory.ts &nbsp;&nbsp;&nbsp;<span style="color:#888">修改：增加摘要</span></div>
+      <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;MemoryRetriever.ts &nbsp;&nbsp;&nbsp;<span style="color:#888">修改：整合三层记忆</span></div>
+      <div style="color:#888;margin-top:8px">skills/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#16c79a">项目根新增目录</span></div>
+      <div style="color:#16c79a">&nbsp;&nbsp;builtin/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">8 个内置 Skills</span></div>
+      <div style="color:#16c79a">&nbsp;&nbsp;custom/ &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">用户自定义</span></div>
+      <div style="margin-top:16px;color:#888;border-top:1px solid #333;padding-top:8px">
+        <div style="color:#16c79a">新增文件：~22 个</div>
+        <div style="color:#aaa">修改文件：~8 个（AgentBus, AgentRegistry, IntentClassifier, bootstrap, memories 相关, IPC channels, migrations）</div>
+        <div style="color:#aaa">现有 CodingAgent 等：改造为 WorkerAgent 子类</div>
+      </div>
+    </div>
+  </div>
+</div>

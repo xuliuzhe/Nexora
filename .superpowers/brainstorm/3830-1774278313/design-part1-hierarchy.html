@@ -1,0 +1,154 @@
+<h2>设计第 1 部分：三层架构与角色职责</h2>
+<p class="subtitle">每一层的职责边界和 Agent 角色定义</p>
+
+<div class="section">
+  <h3>Layer 1 — DirectorAgent（总监层）</h3>
+  <div class="mockup">
+    <div class="mockup-header">DirectorAgent 职责</div>
+    <div class="mockup-body" style="font-size:14px;line-height:2">
+      <div><strong>继承自：</strong>CoordinatorAgent（复用意图分类 + 任务分派逻辑）</div>
+      <div><strong>核心职责：</strong></div>
+      <ul style="margin:8px 0;padding-left:20px">
+        <li><strong>理解用户意图</strong> — IntentClassifier 判断任务属于哪个领域</li>
+        <li><strong>制定执行计划</strong> — TaskPlanner 将复杂任务拆解为子任务树</li>
+        <li><strong>分配给经理</strong> — 根据计划将子任务分配给对应的 ManagerAgent</li>
+        <li><strong>监控进度</strong> — 通过 AgentBus 监听各经理的进度汇报</li>
+        <li><strong>汇总结果</strong> — 合并各经理的产出，生成最终交付物</li>
+        <li><strong>异常处理</strong> — 经理失败时决定重试、换人或降级</li>
+      </ul>
+      <div><strong>不做的事：</strong>不直接执行具体工作，不跳过经理直接指挥员工</div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>Layer 2 — ManagerAgent（经理层）× 4</h3>
+  <div class="mockup">
+    <div class="mockup-header">四个经理角色</div>
+    <div class="mockup-body" style="font-size:13px;line-height:1.8">
+      <table style="width:100%;border-collapse:collapse">
+        <tr style="border-bottom:1px solid #333">
+          <th style="text-align:left;padding:8px;color:#e94560">经理</th>
+          <th style="text-align:left;padding:8px;color:#e94560">职责</th>
+          <th style="text-align:left;padding:8px;color:#e94560">下属员工</th>
+          <th style="text-align:left;padding:8px;color:#e94560">Skills</th>
+        </tr>
+        <tr style="border-bottom:1px solid #222">
+          <td style="padding:8px">🔬 ResearchManager</td>
+          <td style="padding:8px">信息搜集、竞品分析、报告生成</td>
+          <td style="padding:8px">SearchAgent, AnalystAgent</td>
+          <td style="padding:8px">research, report-generation</td>
+        </tr>
+        <tr style="border-bottom:1px solid #222">
+          <td style="padding:8px">💻 DevManager</td>
+          <td style="padding:8px">需求分析、代码开发、测试部署</td>
+          <td style="padding:8px">CodingAgent, TestAgent</td>
+          <td style="padding:8px">coding, testing</td>
+        </tr>
+        <tr style="border-bottom:1px solid #222">
+          <td style="padding:8px">📝 ContentManager</td>
+          <td style="padding:8px">文档撰写、文案创作、演示制作</td>
+          <td style="padding:8px">WriterAgent, DesignAgent</td>
+          <td style="padding:8px">writing, slide-creation</td>
+        </tr>
+        <tr>
+          <td style="padding:8px">📊 DataManager</td>
+          <td style="padding:8px">数据处理、分析建模、可视化</td>
+          <td style="padding:8px">ETLAgent, VizAgent</td>
+          <td style="padding:8px">data-analysis, visualization</td>
+        </tr>
+      </table>
+      <div style="margin-top:12px;color:#aaa">
+        <strong>经理的共同能力：</strong><br>
+        • 接收总监分配的子任务，拆解为更细粒度的工作项<br>
+        • 分配工作项给下属员工，监控进度<br>
+        • 汇总员工产出，向总监汇报<br>
+        • 通过 AgentBus 向其他经理发起协作请求
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>Layer 3 — WorkerAgent（员工层）× 8</h3>
+  <div class="mockup">
+    <div class="mockup-header">员工角色（实际执行者）</div>
+    <div class="mockup-body" style="font-size:13px;line-height:1.8">
+      <div style="color:#aaa;margin-bottom:8px">员工是叶子节点，只负责执行具体工作，不能委派任务给其他人。每个员工有明确的工具权限。</div>
+      <table style="width:100%;border-collapse:collapse">
+        <tr style="border-bottom:1px solid #333">
+          <th style="text-align:left;padding:6px;color:#e94560">员工</th>
+          <th style="text-align:left;padding:6px;color:#e94560">上级</th>
+          <th style="text-align:left;padding:6px;color:#e94560">可用工具</th>
+        </tr>
+        <tr style="border-bottom:1px solid #222">
+          <td style="padding:6px">SearchAgent</td>
+          <td style="padding:6px">ResearchManager</td>
+          <td style="padding:6px">HttpRequest, WebSearch</td>
+        </tr>
+        <tr style="border-bottom:1px solid #222">
+          <td style="padding:6px">AnalystAgent</td>
+          <td style="padding:6px">ResearchManager</td>
+          <td style="padding:6px">FileOperation (read)</td>
+        </tr>
+        <tr style="border-bottom:1px solid #222">
+          <td style="padding:6px">CodingAgent</td>
+          <td style="padding:6px">DevManager</td>
+          <td style="padding:6px">FileOperation, RunCommand</td>
+        </tr>
+        <tr style="border-bottom:1px solid #222">
+          <td style="padding:6px">TestAgent</td>
+          <td style="padding:6px">DevManager</td>
+          <td style="padding:6px">RunCommand, FileOperation (read)</td>
+        </tr>
+        <tr style="border-bottom:1px solid #222">
+          <td style="padding:6px">WriterAgent</td>
+          <td style="padding:6px">ContentManager</td>
+          <td style="padding:6px">FileOperation</td>
+        </tr>
+        <tr style="border-bottom:1px solid #222">
+          <td style="padding:6px">DesignAgent</td>
+          <td style="padding:6px">ContentManager</td>
+          <td style="padding:6px">FileOperation, HttpRequest</td>
+        </tr>
+        <tr style="border-bottom:1px solid #222">
+          <td style="padding:6px">ETLAgent</td>
+          <td style="padding:6px">DataManager</td>
+          <td style="padding:6px">RunCommand, FileOperation</td>
+        </tr>
+        <tr>
+          <td style="padding:6px">VizAgent</td>
+          <td style="padding:6px">DataManager</td>
+          <td style="padding:6px">RunCommand, FileOperation</td>
+        </tr>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>类继承结构</h3>
+  <div class="mockup">
+    <div class="mockup-header">TypeScript 类层次</div>
+    <div class="mockup-body" style="font-family:monospace;font-size:13px;line-height:2">
+      <div style="color:#e94560">BaseAgent（抽象基类）</div>
+      <div style="color:#888">  ├─ name, config, skills[], tools[]</div>
+      <div style="color:#888">  ├─ execute(task, context): AgentTaskResult</div>
+      <div style="color:#888">  └─ getSystemPrompt(): string</div>
+      <div style="color:#0f3460;margin-top:8px">├── DirectorAgent extends BaseAgent</div>
+      <div style="color:#888">│     ├─ managers: Map&lt;string, ManagerAgent&gt;</div>
+      <div style="color:#888">│     ├─ planner: TaskPlanner</div>
+      <div style="color:#888">│     ├─ classifier: IntentClassifier</div>
+      <div style="color:#888">│     └─ executeWithPlan(task): 拆解 → 分配 → 监控 → 汇总</div>
+      <div style="color:#0f3460;margin-top:4px">├── ManagerAgent extends BaseAgent</div>
+      <div style="color:#888">│     ├─ workers: Map&lt;string, WorkerAgent&gt;</div>
+      <div style="color:#888">│     ├─ director: DirectorAgent（上级引用）</div>
+      <div style="color:#888">│     ├─ delegateToWorker(subTask, worker)</div>
+      <div style="color:#888">│     └─ requestCollaboration(peer, request)</div>
+      <div style="color:#0f3460;margin-top:4px">└── WorkerAgent extends BaseAgent</div>
+      <div style="color:#888">      ├─ manager: ManagerAgent（上级引用）</div>
+      <div style="color:#888">      ├─ allowedTools: string[]</div>
+      <div style="color:#888">      └─ execute(): 调用 LLM + Tools 完成具体工作</div>
+    </div>
+  </div>
+</div>

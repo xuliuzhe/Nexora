@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<title>Nexora 多层级 Agent 架构图</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0d1117; color: #e6edf3; font-family: -apple-system, 'Segoe UI', sans-serif; padding: 32px; }
+  h1 { text-align: center; font-size: 24px; margin-bottom: 8px; }
+  .subtitle { text-align: center; color: #8b949e; margin-bottom: 32px; font-size: 14px; }
+
+  .legend { display: flex; justify-content: center; gap: 24px; margin-bottom: 24px; font-size: 13px; }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 50%; }
+
+  .layer { margin-bottom: 16px; position: relative; }
+  .layer-label {
+    position: absolute; left: -8px; top: 50%; transform: translateY(-50%) rotate(-90deg);
+    font-size: 11px; color: #8b949e; text-transform: uppercase; letter-spacing: 2px; white-space: nowrap;
+  }
+  .layer-content {
+    margin-left: 48px; padding: 20px; border-radius: 12px; border: 1px solid #21262d;
+    background: #161b22; position: relative;
+  }
+  .layer-content.director { border-color: #e94560; border-width: 2px; }
+  .layer-content.manager { border-color: #0f3460; border-width: 2px; }
+  .layer-content.worker { border-color: #16c79a; border-width: 2px; }
+
+  .layer-title { font-size: 11px; color: #8b949e; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 12px; }
+
+  .agent-card {
+    display: inline-flex; flex-direction: column; padding: 12px 16px; border-radius: 8px;
+    border: 1px solid #30363d; background: #0d1117; cursor: pointer; transition: all 0.2s;
+    min-width: 140px; vertical-align: top; margin: 4px;
+  }
+  .agent-card:hover { border-color: #58a6ff; transform: translateY(-2px); box-shadow: 0 4px 12px rgba(88,166,255,0.15); }
+  .agent-card.active { border-color: #58a6ff; background: #1a2332; }
+  .agent-name { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+  .agent-role { font-size: 11px; color: #8b949e; }
+  .agent-icon { font-size: 20px; margin-bottom: 6px; }
+
+  .agent-card.director-card .agent-name { color: #e94560; }
+  .agent-card.manager-card .agent-name { color: #58a6ff; }
+  .agent-card.worker-card .agent-name { color: #16c79a; }
+
+  .connections { display: flex; justify-content: center; padding: 4px 0 4px 48px; }
+  .conn-line { display: flex; align-items: center; gap: 8px; color: #30363d; font-size: 12px; }
+  .conn-arrow { color: #484f58; font-size: 18px; }
+  .conn-label { color: #8b949e; font-size: 10px; background: #0d1117; padding: 2px 8px; border-radius: 4px; border: 1px solid #21262d; }
+
+  .managers-grid { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .manager-group {
+    border: 1px solid #21262d; border-radius: 10px; padding: 12px; background: #0d1117;
+    min-width: 220px; flex: 1; max-width: 260px;
+  }
+  .manager-group-title { font-size: 12px; color: #58a6ff; margin-bottom: 8px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .workers-in-group { display: flex; flex-direction: column; gap: 6px; }
+  .worker-mini {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 6px;
+    border: 1px solid #21262d; background: #161b22; font-size: 12px; cursor: pointer; transition: all 0.2s;
+  }
+  .worker-mini:hover { border-color: #16c79a; background: #0d2818; }
+  .worker-mini .w-icon { font-size: 14px; }
+  .worker-mini .w-name { color: #16c79a; font-weight: 500; }
+  .worker-mini .w-tools { color: #484f58; font-size: 10px; margin-left: auto; }
+
+  .detail-panel {
+    position: fixed; right: 32px; top: 32px; width: 320px; background: #161b22;
+    border: 1px solid #30363d; border-radius: 12px; padding: 20px; display: none;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4); z-index: 100;
+  }
+  .detail-panel.show { display: block; }
+  .detail-close { position: absolute; right: 12px; top: 12px; cursor: pointer; color: #8b949e; font-size: 18px; }
+  .detail-close:hover { color: #e6edf3; }
+  .detail-title { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+  .detail-subtitle { font-size: 12px; color: #8b949e; margin-bottom: 16px; }
+  .detail-section { margin-bottom: 12px; }
+  .detail-section h4 { font-size: 11px; color: #8b949e; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
+  .detail-list { list-style: none; padding: 0; }
+  .detail-list li { font-size: 13px; padding: 4px 0; color: #c9d1d9; display: flex; align-items: center; gap: 6px; }
+  .detail-list li::before { content: '•'; color: #484f58; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; margin: 2px; }
+  .tag-tool { background: #1a1e2e; color: #79c0ff; border: 1px solid #1f2937; }
+  .tag-skill { background: #1a2e1a; color: #7ee787; border: 1px solid #1f3720; }
+  .tag-collab { background: #2e1a2e; color: #d2a8ff; border: 1px solid #37203c; }
+
+  .collab-arrows {
+    display: flex; justify-content: center; gap: 16px; margin: 8px 0; padding-left: 48px;
+    flex-wrap: wrap;
+  }
+  .collab-arrow {
+    display: flex; align-items: center; gap: 4px; font-size: 11px; color: #d2a8ff;
+    background: #1a1226; padding: 4px 10px; border-radius: 20px; border: 1px solid #2d1f3d;
+  }
+</style>
+</head>
+<body>
+
+<h1>Nexora 多层级 Agent 架构图</h1>
+<p class="subtitle">点击任意 Agent 查看详情 · 三层架构 · 协作层级制</p>
+
+<div class="legend">
+  <div class="legend-item"><div class="legend-dot" style="background:#e94560"></div> 总监层 (Layer 1)</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#58a6ff"></div> 经理层 (Layer 2)</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#16c79a"></div> 员工层 (Layer 3)</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#d2a8ff"></div> 横向协作</div>
+</div>
+
+<!-- Layer 1: Director -->
+<div class="layer">
+  <div class="layer-label">LAYER 1</div>
+  <div class="layer-content director">
+    <div class="layer-title">总监层 — 全局决策与任务编排</div>
+    <div style="display:flex;justify-content:center">
+      <div class="agent-card director-card" onclick="showDetail('director')">
+        <div class="agent-icon">👔</div>
+        <div class="agent-name">DirectorAgent</div>
+        <div class="agent-role">意图理解 · 任务规划 · 分配监控 · 结果汇总</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="connections">
+  <div class="conn-line">
+    <span class="conn-arrow">↕</span>
+    <span class="conn-label">task.assign ↓ &nbsp; task.report ↑ &nbsp; broadcast ↓</span>
+    <span class="conn-arrow">↕</span>
+  </div>
+</div>
+
+<!-- Layer 2: Managers -->
+<div class="layer">
+  <div class="layer-label">LAYER 2</div>
+  <div class="layer-content manager">
+    <div class="layer-title">经理层 — 领域管理与横向协作</div>
+    <div class="managers-grid">
+      <div class="agent-card manager-card" onclick="showDetail('research_mgr')" style="min-width:180px">
+        <div class="agent-icon">🔬</div>
+        <div class="agent-name">ResearchManager</div>
+        <div class="agent-role">信息搜集 · 竞品分析 · 报告生成</div>
+      </div>
+      <div class="agent-card manager-card" onclick="showDetail('dev_mgr')" style="min-width:180px">
+        <div class="agent-icon">💻</div>
+        <div class="agent-name">DevManager</div>
+        <div class="agent-role">需求分析 · 代码开发 · 测试部署</div>
+      </div>
+      <div class="agent-card manager-card" onclick="showDetail('content_mgr')" style="min-width:180px">
+        <div class="agent-icon">📝</div>
+        <div class="agent-name">ContentManager</div>
+        <div class="agent-role">文档撰写 · 文案创作 · 演示制作</div>
+      </div>
+      <div class="agent-card manager-card" onclick="showDetail('data_mgr')" style="min-width:180px">
+        <div class="agent-icon">📊</div>
+        <div class="agent-name">DataManager</div>
+        <div class="agent-role">数据处理 · 分析建模 · 可视化</div>
+      </div>
+    </div>
+    <div class="collab-arrows">
+      <div class="collab-arrow">🔬 ↔ 📊 数据协作</div>
+      <div class="collab-arrow">🔬 ↔ 📝 报告协作</div>
+      <div class="collab-arrow">💻 ↔ 📊 数据接口</div>
+      <div class="collab-arrow">💻 ↔ 📝 文档协作</div>
+    </div>
+  </div>
+</div>
+
+<div class="connections">
+  <div class="conn-line">
+    <span class="conn-arrow">↕</span>
+    <span class="conn-label">task.assign ↓ &nbsp; task.report ↑</span>
+    <span class="conn-arrow">↕</span>
+  </div>
+</div>
+
+<!-- Layer 3: Workers -->
+<div class="layer">
+  <div class="layer-label">LAYER 3</div>
+  <div class="layer-content worker">
+    <div class="layer-title">员工层 — 具体任务执行</div>
+    <div class="managers-grid">
+      <div class="manager-group">
+        <div class="manager-group-title">🔬 研究部</div>
+        <div class="workers-in-group">
+          <div class="worker-mini" onclick="showDetail('search_agent')">
+            <span class="w-icon">🔍</span>
+            <span class="w-name">SearchAgent</span>
+            <span class="w-tools">HttpRequest</span>
+          </div>
+          <div class="worker-mini" onclick="showDetail('analyst_agent')">
+            <span class="w-icon">📈</span>
+            <span class="w-name">AnalystAgent</span>
+            <span class="w-tools">FileOp(R)</span>
+          </div>
+        </div>
+      </div>
+      <div class="manager-group">
+        <div class="manager-group-title">💻 开发部</div>
+        <div class="workers-in-group">
+          <div class="worker-mini" onclick="showDetail('coding_agent')">
+            <span class="w-icon">⌨️</span>
+            <span class="w-name">CodingAgent</span>
+            <span class="w-tools">FileOp, Cmd</span>
+          </div>
+          <div class="worker-mini" onclick="showDetail('test_agent')">
+            <span class="w-icon">🧪</span>
+            <span class="w-name">TestAgent</span>
+            <span class="w-tools">Cmd, FileOp(R)</span>
+          </div>
+        </div>
+      </div>
+      <div class="manager-group">
+        <div class="manager-group-title">📝 内容部</div>
+        <div class="workers-in-group">
+          <div class="worker-mini" onclick="showDetail('writer_agent')">
+            <span class="w-icon">✍️</span>
+            <span class="w-name">WriterAgent</span>
+            <span class="w-tools">FileOp</span>
+          </div>
+          <div class="worker-mini" onclick="showDetail('design_agent')">
+            <span class="w-icon">🎨</span>
+            <span class="w-name">DesignAgent</span>
+            <span class="w-tools">FileOp, Http</span>
+          </div>
+        </div>
+      </div>
+      <div class="manager-group">
+        <div class="manager-group-title">📊 数据部</div>
+        <div class="workers-in-group">
+          <div class="worker-mini" onclick="showDetail('etl_agent')">
+            <span class="w-icon">⚙️</span>
+            <span class="w-name">ETLAgent</span>
+            <span class="w-tools">Cmd, FileOp</span>
+          </div>
+          <div class="worker-mini" onclick="showDetail('viz_agent')">
+            <span class="w-icon">📉</span>
+            <span class="w-name">VizAgent</span>
+            <span class="w-tools">Cmd, FileOp</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Detail Panel -->
+<div class="detail-panel" id="detailPanel">
+  <div class="detail-close" onclick="hideDetail()">✕</div>
+  <div id="detailContent"></div>
+</div>
+
+<script>
+const agents = {
+  director: {
+    icon: '👔', name: 'DirectorAgent', layer: '总监层 (Layer 1)', color: '#e94560',
+    desc: '全局决策者，负责理解用户意图、制定执行计划、分配任务给经理、监控进度并汇总最终结果。',
+    responsibilities: ['IntentClassifier 意图分类', 'TaskPlanner 任务规划', 'PlanExecutor 调度执行', '进度监控与异常处理', '结果汇总与交付'],
+    tools: [], skills: [],
+    subordinates: ['ResearchManager', 'DevManager', 'ContentManager', 'DataManager'],
+    collabs: []
+  },
+  research_mgr: {
+    icon: '🔬', name: 'ResearchManager', layer: '经理层 (Layer 2)', color: '#58a6ff',
+    desc: '研究部门经理，管理 SearchAgent 和 AnalystAgent，负责信息搜集、竞品分析和报告生成。',
+    responsibilities: ['分配搜索和分析任务', '汇总研究结果', '向总监汇报'],
+    tools: [], skills: ['research', 'report-generation'],
+    subordinates: ['SearchAgent', 'AnalystAgent'],
+    collabs: ['DataManager（请求数据分析）', 'ContentManager（共享研究素材）']
+  },
+  dev_mgr: {
+    icon: '💻', name: 'DevManager', layer: '经理层 (Layer 2)', color: '#58a6ff',
+    desc: '开发部门经理，管理 CodingAgent 和 TestAgent，负责需求分析、代码开发和测试。',
+    responsibilities: ['分配编码和测试任务', '代码质量把控', '向总监汇报'],
+    tools: [], skills: ['coding', 'testing'],
+    subordinates: ['CodingAgent', 'TestAgent'],
+    collabs: ['DataManager（请求数据接口）', 'ContentManager（请求文档编写）']
+  },
+  content_mgr: {
+    icon: '📝', name: 'ContentManager', layer: '经理层 (Layer 2)', color: '#58a6ff',
+    desc: '内容部门经理，管理 WriterAgent 和 DesignAgent，负责文档撰写、文案创作和演示制作。',
+    responsibilities: ['分配写作和设计任务', '内容质量审核', '向总监汇报'],
+    tools: [], skills: ['writing', 'slide-creation'],
+    subordinates: ['WriterAgent', 'DesignAgent'],
+    collabs: ['ResearchManager（获取研究素材）', 'DevManager（获取技术文档）']
+  },
+  data_mgr: {
+    icon: '📊', name: 'DataManager', layer: '经理层 (Layer 2)', color: '#58a6ff',
+    desc: '数据部门经理，管理 ETLAgent 和 VizAgent，负责数据处理、分析建模和可视化。',
+    responsibilities: ['分配数据处理和可视化任务', '数据质量校验', '向总监汇报'],
+    tools: [], skills: ['data-analysis', 'visualization'],
+    subordinates: ['ETLAgent', 'VizAgent'],
+    collabs: ['ResearchManager（提供数据分析）', 'DevManager（提供数据接口）']
+  },
+  search_agent: {
+    icon: '🔍', name: 'SearchAgent', layer: '员工层 (Layer 3)', color: '#16c79a',
+    desc: '搜索专员，负责通过 HTTP 请求和网页搜索搜集信息。',
+    responsibilities: ['执行网页搜索', '抓取网页内容', '返回结构化搜索结果'],
+    tools: ['HttpRequest', 'WebSearch'], skills: [],
+    subordinates: [], collabs: [], superior: 'ResearchManager'
+  },
+  analyst_agent: {
+    icon: '📈', name: 'AnalystAgent', layer: '员工层 (Layer 3)', color: '#16c79a',
+    desc: '分析专员，负责对搜集到的信息进行深度分析。',
+    responsibilities: ['数据交叉验证', '趋势分析', '生成分析报告'],
+    tools: ['FileOperation (read)'], skills: [],
+    subordinates: [], collabs: [], superior: 'ResearchManager'
+  },
+  coding_agent: {
+    icon: '⌨️', name: 'CodingAgent', layer: '员工层 (Layer 3)', color: '#16c79a',
+    desc: '编码专员，负责代码编写和文件操作。从现有 CodingAgent 迁移。',
+    responsibilities: ['代码编写', '文件读写', '命令执行'],
+    tools: ['FileOperation', 'RunCommand'], skills: [],
+    subordinates: [], collabs: [], superior: 'DevManager'
+  },
+  test_agent: {
+    icon: '🧪', name: 'TestAgent', layer: '员工层 (Layer 3)', color: '#16c79a',
+    desc: '测试专员，负责运行测试和验证代码质量。',
+    responsibilities: ['执行测试命令', '分析测试结果', '报告测试覆盖率'],
+    tools: ['RunCommand', 'FileOperation (read)'], skills: [],
+    subordinates: [], collabs: [], superior: 'DevManager'
+  },
+  writer_agent: {
+    icon: '✍️', name: 'WriterAgent', layer: '员工层 (Layer 3)', color: '#16c79a',
+    desc: '写作专员，负责文档和文案撰写。',
+    responsibilities: ['撰写文档', '创作文案', '内容排版'],
+    tools: ['FileOperation'], skills: [],
+    subordinates: [], collabs: [], superior: 'ContentManager'
+  },
+  design_agent: {
+    icon: '🎨', name: 'DesignAgent', layer: '员工层 (Layer 3)', color: '#16c79a',
+    desc: '设计专员，负责视觉设计和排版美化。',
+    responsibilities: ['视觉设计', '排版美化', '素材获取'],
+    tools: ['FileOperation', 'HttpRequest'], skills: [],
+    subordinates: [], collabs: [], superior: 'ContentManager'
+  },
+  etl_agent: {
+    icon: '⚙️', name: 'ETLAgent', layer: '员工层 (Layer 3)', color: '#16c79a',
+    desc: '数据处理专员，负责数据提取、转换和加载。',
+    responsibilities: ['数据清洗', '格式转换', '数据管道执行'],
+    tools: ['RunCommand', 'FileOperation'], skills: [],
+    subordinates: [], collabs: [], superior: 'DataManager'
+  },
+  viz_agent: {
+    icon: '📉', name: 'VizAgent', layer: '员工层 (Layer 3)', color: '#16c79a',
+    desc: '可视化专员，负责数据可视化和图表生成。',
+    responsibilities: ['生成图表', '数据可视化', '仪表盘制作'],
+    tools: ['RunCommand', 'FileOperation'], skills: [],
+    subordinates: [], collabs: [], superior: 'DataManager'
+  }
+};
+
+function showDetail(id) {
+  const a = agents[id];
+  const panel = document.getElementById('detailPanel');
+  let html = `
+    <div style="font-size:32px;margin-bottom:8px">${a.icon}</div>
+    <div class="detail-title" style="color:${a.color}">${a.name}</div>
+    <div class="detail-subtitle">${a.layer}</div>
+    <p style="font-size:13px;color:#c9d1d9;margin-bottom:16px;line-height:1.6">${a.desc}</p>
+    <div class="detail-section">
+      <h4>职责</h4>
+      <ul class="detail-list">${a.responsibilities.map(r=>`<li>${r}</li>`).join('')}</ul>
+    </div>
+  `;
+  if (a.tools.length) html += `<div class="detail-section"><h4>可用工具</h4><div>${a.tools.map(t=>`<span class="tag tag-tool">${t}</span>`).join('')}</div></div>`;
+  if (a.skills.length) html += `<div class="detail-section"><h4>Skills</h4><div>${a.skills.map(s=>`<span class="tag tag-skill">${s}</span>`).join('')}</div></div>`;
+  if (a.subordinates.length) html += `<div class="detail-section"><h4>下属</h4><ul class="detail-list">${a.subordinates.map(s=>`<li>${s}</li>`).join('')}</ul></div>`;
+  if (a.superior) html += `<div class="detail-section"><h4>上级</h4><ul class="detail-list"><li>${a.superior}</li></ul></div>`;
+  if (a.collabs.length) html += `<div class="detail-section"><h4>横向协作</h4><div>${a.collabs.map(c=>`<span class="tag tag-collab">${c}</span>`).join('')}</div></div>`;
+  document.getElementById('detailContent').innerHTML = html;
+  panel.classList.add('show');
+}
+function hideDetail() { document.getElementById('detailPanel').classList.remove('show'); }
+</script>
+</body>
+</html>

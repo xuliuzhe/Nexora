@@ -1,0 +1,166 @@
+<h2>设计第 4 部分：Memory 系统增强</h2>
+<p class="subtitle">借鉴 DeerFlow 的事实提取和分层记忆，增强 Nexora 现有 Memory 系统</p>
+
+<div class="section">
+  <h3>现有 vs 增强对比</h3>
+  <div class="split">
+    <div class="mockup">
+      <div class="mockup-header">现有 Nexora Memory</div>
+      <div class="mockup-body" style="font-size:12px;line-height:1.9">
+        <div style="color:#e94560">ShortTermMemory（内存）</div>
+        <div style="color:#aaa">&nbsp;&nbsp;• LLMMessage[] 滑动窗口</div>
+        <div style="color:#aaa">&nbsp;&nbsp;• 最多 8000 tokens</div>
+        <div style="color:#aaa">&nbsp;&nbsp;• 进程结束即丢失</div>
+        <div style="color:#e94560;margin-top:8px">LongTermMemory（SQLite）</div>
+        <div style="color:#aaa">&nbsp;&nbsp;• 4 个分类：summary, preference,</div>
+        <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;knowledge, experience</div>
+        <div style="color:#aaa">&nbsp;&nbsp;• FTS5 全文搜索</div>
+        <div style="color:#aaa">&nbsp;&nbsp;• 手动调用 store() 存储</div>
+        <div style="color:#888;margin-top:8px">问题：</div>
+        <div style="color:#f66">&nbsp;&nbsp;✗ 没有自动提取事实</div>
+        <div style="color:#f66">&nbsp;&nbsp;✗ 没有对话级记忆摘要</div>
+        <div style="color:#f66">&nbsp;&nbsp;✗ 没有 Agent 级别记忆隔离</div>
+        <div style="color:#f66">&nbsp;&nbsp;✗ 没有记忆注入到 prompt</div>
+      </div>
+    </div>
+    <div class="mockup">
+      <div class="mockup-header">增强后 Nexora Memory</div>
+      <div class="mockup-body" style="font-size:12px;line-height:1.9">
+        <div style="color:#16c79a">ShortTermMemory（保留，增强）</div>
+        <div style="color:#aaa">&nbsp;&nbsp;• + 对话摘要压缩</div>
+        <div style="color:#aaa">&nbsp;&nbsp;• + 按 Agent 隔离上下文</div>
+        <div style="color:#16c79a;margin-top:8px">LongTermMemory（保留，增强）</div>
+        <div style="color:#aaa">&nbsp;&nbsp;• + 自动事实提取（LLM）</div>
+        <div style="color:#aaa">&nbsp;&nbsp;• + 置信度评分</div>
+        <div style="color:#aaa">&nbsp;&nbsp;• + 记忆自动注入 prompt</div>
+        <div style="color:#16c79a;margin-top:8px">新增：AgentMemory</div>
+        <div style="color:#aaa">&nbsp;&nbsp;• 每个 Agent 独立记忆空间</div>
+        <div style="color:#aaa">&nbsp;&nbsp;• 经理记忆含下属工作模式</div>
+        <div style="color:#16c79a;margin-top:8px">新增：MemoryMiddleware</div>
+        <div style="color:#aaa">&nbsp;&nbsp;• 去抖批处理</div>
+        <div style="color:#aaa">&nbsp;&nbsp;• 后台异步提取</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>分层记忆架构</h3>
+  <div class="mockup">
+    <div class="mockup-header">三层记忆 + Agent 记忆</div>
+    <div class="mockup-body" style="font-family:monospace;font-size:12px;line-height:2">
+      <div style="color:#e94560;font-weight:bold">┌─────────────────────────────────────────────┐</div>
+      <div style="color:#e94560">│ Layer 1: ShortTermMemory（对话级，内存）     │</div>
+      <div style="color:#aaa">│ • 当前对话的最近消息                          │</div>
+      <div style="color:#aaa">│ • 自动摘要压缩（超过阈值时触发 LLM 摘要）     │</div>
+      <div style="color:#aaa">│ • 生命周期 = 单次对话                         │</div>
+      <div style="color:#e94560">├─────────────────────────────────────────────┤</div>
+      <div style="color:#0f3460">│ Layer 2: AgentMemory（Agent级，SQLite）      │</div>
+      <div style="color:#aaa">│ • 每个 Agent 独立的工作记忆                   │</div>
+      <div style="color:#aaa">│ • 经理记住下属的擅长领域和历史表现             │</div>
+      <div style="color:#aaa">│ • 总监记住经理间的协作模式                     │</div>
+      <div style="color:#aaa">│ • 生命周期 = 跨对话持久                       │</div>
+      <div style="color:#e94560">├─────────────────────────────────────────────┤</div>
+      <div style="color:#16c79a">│ Layer 3: LongTermMemory（用户级，SQLite）    │</div>
+      <div style="color:#aaa">│ • 用户偏好、知识背景、工作习惯                 │</div>
+      <div style="color:#aaa">│ • 自动事实提取（借鉴 DeerFlow）               │</div>
+      <div style="color:#aaa">│ • 置信度评分 + 最大条数限制                   │</div>
+      <div style="color:#aaa">│ • 生命周期 = 永久（直到用户删除）             │</div>
+      <div style="color:#e94560">└─────────────────────────────────────────────┘</div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>自动事实提取（借鉴 DeerFlow）</h3>
+  <div class="mockup">
+    <div class="mockup-header">MemoryExtractor：对话结束后自动提取关键事实</div>
+    <div class="mockup-body" style="font-family:monospace;font-size:12px;line-height:2">
+      <div style="color:#888">// 触发时机：对话结束 or 消息积累到阈值</div>
+      <div style="color:#888">// 执行方式：后台异步，不阻塞用户交互</div>
+      <div style="margin-top:8px">
+        <span style="color:#16c79a">对话消息</span>
+        <span style="color:#666"> ──队列──▶ </span>
+        <span style="color:#e94560">MemoryUpdateQueue</span>
+        <span style="color:#666"> ──去抖(30s)──▶ </span>
+        <span style="color:#0f3460">MemoryExtractor</span>
+      </div>
+      <div style="margin-top:12px;color:#888">// MemoryExtractor 使用 Router LLM（便宜模型）提取</div>
+      <div style="color:#e94560">LLM Prompt:</div>
+      <div style="color:#aaa">"分析以下对话，提取关键事实。每个事实包含："</div>
+      <div style="color:#aaa">"- content: 事实内容"</div>
+      <div style="color:#aaa">"- category: preference|knowledge|context|behavior|goal"</div>
+      <div style="color:#aaa">"- confidence: 0.0-1.0 置信度"</div>
+      <div style="margin-top:12px;color:#888">// 提取结果示例</div>
+      <div style="color:#aaa">[</div>
+      <div style="color:#aaa">&nbsp;&nbsp;{ content: "用户偏好用中文交流",</div>
+      <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;category: "preference", confidence: 0.95 },</div>
+      <div style="color:#aaa">&nbsp;&nbsp;{ content: "用户的项目使用 TypeScript + Electron",</div>
+      <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;category: "knowledge", confidence: 0.90 },</div>
+      <div style="color:#aaa">&nbsp;&nbsp;{ content: "用户希望建立多层级 Agent 协作系统",</div>
+      <div style="color:#aaa">&nbsp;&nbsp;&nbsp;&nbsp;category: "goal", confidence: 0.85 }</div>
+      <div style="color:#aaa">]</div>
+      <div style="margin-top:12px;color:#888">// 过滤：只保留 confidence >= 0.7 的事实</div>
+      <div style="color:#888">// 上限：最多保留 100 条（可配置），超出时淘汰低置信度的</div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>记忆注入到 System Prompt</h3>
+  <div class="mockup">
+    <div class="mockup-header">Agent 执行时自动获取相关记忆</div>
+    <div class="mockup-body" style="font-family:monospace;font-size:12px;line-height:2">
+      <div style="color:#888">// Agent.getSystemPrompt() 构建过程</div>
+      <div style="margin-top:8px">
+        <div style="color:#e94560">1. 基础 prompt</div>
+        <div style="color:#aaa">&nbsp;&nbsp;"你是 ResearchManager，负责..."</div>
+      </div>
+      <div style="margin-top:4px">
+        <div style="color:#e94560">2. + Skills 内容</div>
+        <div style="color:#aaa">&nbsp;&nbsp;"--- 专业技能 ---\n## Research & Analysis..."</div>
+      </div>
+      <div style="margin-top:4px">
+        <div style="color:#e94560">3. + Agent 记忆</div>
+        <div style="color:#aaa">&nbsp;&nbsp;"--- 工作记忆 ---"</div>
+        <div style="color:#aaa">&nbsp;&nbsp;"SearchAgent 擅长技术类搜索，平均响应快"</div>
+        <div style="color:#aaa">&nbsp;&nbsp;"AnalystAgent 在金融领域分析更准确"</div>
+      </div>
+      <div style="margin-top:4px">
+        <div style="color:#e94560">4. + 用户记忆（过滤相关的）</div>
+        <div style="color:#aaa">&nbsp;&nbsp;"--- 关于用户 ---"</div>
+        <div style="color:#aaa">&nbsp;&nbsp;"用户偏好用中文交流"</div>
+        <div style="color:#aaa">&nbsp;&nbsp;"用户的项目使用 TypeScript + Electron"</div>
+      </div>
+      <div style="margin-top:12px;color:#888">// 注入预算：最多 2000 tokens（可配置）</div>
+      <div style="color:#888">// 优先级：Agent记忆 > 高置信度用户记忆 > 低置信度</div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>数据库 Schema 变更</h3>
+  <div class="mockup">
+    <div class="mockup-header">memories 表增强 + 新增 agent_memories 表</div>
+    <div class="mockup-body" style="font-family:monospace;font-size:12px;line-height:1.9">
+      <div style="color:#888">-- 现有 memories 表增加字段</div>
+      <div style="color:#e94560">ALTER TABLE memories ADD COLUMN</div>
+      <div>&nbsp;&nbsp;confidence REAL DEFAULT 1.0; &nbsp;&nbsp;&nbsp;<span style="color:#888">-- 置信度</span></div>
+      <div style="color:#e94560">ALTER TABLE memories ADD COLUMN</div>
+      <div>&nbsp;&nbsp;source TEXT; &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">-- 'manual'|'extracted'</span></div>
+      <div style="color:#e94560">ALTER TABLE memories ADD COLUMN</div>
+      <div>&nbsp;&nbsp;expires_at DATETIME; &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">-- 可选过期时间</span></div>
+      <div style="margin-top:12px;color:#888">-- 新增 agent_memories 表</div>
+      <div style="color:#e94560">CREATE TABLE agent_memories (</div>
+      <div>&nbsp;&nbsp;id &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;INTEGER PRIMARY KEY,</div>
+      <div>&nbsp;&nbsp;agent_name &nbsp;&nbsp;TEXT NOT NULL, &nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">-- Agent 标识</span></div>
+      <div>&nbsp;&nbsp;workspace_id TEXT NOT NULL,</div>
+      <div>&nbsp;&nbsp;content &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;TEXT NOT NULL, &nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">-- 记忆内容</span></div>
+      <div>&nbsp;&nbsp;category &nbsp;&nbsp;&nbsp;&nbsp;TEXT, &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#888">-- 'peer_pattern'|'subordinate'|'skill'</span></div>
+      <div>&nbsp;&nbsp;confidence &nbsp;&nbsp;REAL DEFAULT 0.8,</div>
+      <div>&nbsp;&nbsp;created_at &nbsp;&nbsp;DATETIME DEFAULT CURRENT_TIMESTAMP,</div>
+      <div>&nbsp;&nbsp;updated_at &nbsp;&nbsp;DATETIME DEFAULT CURRENT_TIMESTAMP</div>
+      <div style="color:#e94560">);</div>
+    </div>
+  </div>
+</div>

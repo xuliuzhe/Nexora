@@ -40,7 +40,7 @@ export class PlanExecutor {
   async execute(plan: TaskPlan): Promise<PlanResult> {
     const startTime = Date.now()
     let replanCount = 0
-    AgentLogger.log('director', 'director', 'info', `PlanExecutor: 开始执行计划 "${plan.goal}"，共 ${plan.steps.length} 步`)
+    AgentLogger.log('director', 'router', 'info', `PlanExecutor: 开始执行计划 "${plan.goal}"，共 ${plan.steps.length} 步`)
 
     // 持久化收集所有步骤结果（跨重规划迭代）
     const allCollectedResults: StepResult[] = []
@@ -165,7 +165,7 @@ export class PlanExecutor {
       // Execute all ready steps in parallel
       const settled = await Promise.allSettled(
         readySteps.map(step => {
-          AgentLogger.log('director', 'director', 'info', `执行步骤 ${step.id}: ${step.description} → ${step.assignTo}`)
+          AgentLogger.log('director', 'router', 'info', `执行步骤 ${step.id}: ${step.description} → ${step.assignTo}`)
           return this.assignToManager(step, new Map(completedResults))
             .then(result => ({ step, result }))
             .catch(err => {
