@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 6
+export const SCHEMA_VERSION = 7
 
 export const CREATE_TABLES = `
 -- 用户表
@@ -324,4 +324,34 @@ CREATE INDEX IF NOT EXISTS idx_span_agent ON spans(agent_name, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_trace_room ON traces(room_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_trace_user ON traces(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_trace_workspace ON traces(workspace_id, created_at DESC);
+
+-- Agent 表（Agent System v7）
+CREATE TABLE IF NOT EXISTS agents (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  avatar TEXT,
+  description TEXT,
+  system_prompt TEXT NOT NULL,
+  llm_provider TEXT,
+  llm_model TEXT,
+  llm_api_key_encrypted TEXT,
+  llm_base_url TEXT,
+  allowed_tools TEXT DEFAULT '[]',
+  execution TEXT DEFAULT 'main',
+  max_tool_rounds INTEGER DEFAULT 20,
+  timeout_ms INTEGER DEFAULT 300000,
+  role TEXT DEFAULT 'executor',
+  is_template INTEGER DEFAULT 0,
+  is_active INTEGER DEFAULT 1,
+  created_by TEXT,
+  workspace_id TEXT,
+  created_at INTEGER DEFAULT (unixepoch()),
+  updated_at INTEGER DEFAULT (unixepoch()),
+  FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
+  FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_agents_ws ON agents(workspace_id);
+CREATE INDEX IF NOT EXISTS idx_agents_role ON agents(role);
 `

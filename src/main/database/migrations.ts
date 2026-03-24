@@ -38,6 +38,9 @@ export function runMigrations(db: Database.Database): void {
     if (currentVersion < 6) {
       migrateV5ToV6(db)
     }
+    if (currentVersion < 7) {
+      migrateV6ToV7(db)
+    }
   }
 }
 
@@ -467,4 +470,123 @@ function migrateV5ToV6(db: Database.Database): void {
 
   migrate()
   log.info('Migration v5 → v6 completed')
+}
+
+function migrateV6ToV7(db: Database.Database): void {
+  log.info('Running migration v6 → v7: Adding agents table')
+
+  const migrate = db.transaction(() => {
+    // 1. 创建 agents 表及索引
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS agents (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        display_name TEXT NOT NULL,
+        avatar TEXT,
+        description TEXT,
+        system_prompt TEXT NOT NULL,
+        llm_provider TEXT,
+        llm_model TEXT,
+        llm_api_key_encrypted TEXT,
+        llm_base_url TEXT,
+        allowed_tools TEXT DEFAULT '[]',
+        execution TEXT DEFAULT 'main',
+        max_tool_rounds INTEGER DEFAULT 20,
+        timeout_ms INTEGER DEFAULT 300000,
+        role TEXT DEFAULT 'executor',
+        is_template INTEGER DEFAULT 0,
+        is_active INTEGER DEFAULT 1,
+        created_by TEXT,
+        workspace_id TEXT,
+        created_at INTEGER DEFAULT (unixepoch()),
+        updated_at INTEGER DEFAULT (unixepoch()),
+        FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
+        FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_agents_ws ON agents(workspace_id);
+      CREATE INDEX IF NOT EXISTS idx_agents_role ON agents(role);
+    `)
+
+    // 2. 从 agent_configs 迁移数据到 agents
+    const agentConfigs = db.prepare('SELECT * FROM agent_configs').all() as Array<{
+      id: string
+      user_id: string | null
+      workspace_id: string | null
+      name: string
+      description: string | null
+      system_prompt: string
+      capabilities: string | null
+      llm_model: string | null
+      is_active: number
+      is_template: number | null
+      created_at: string
+      updated_at: string
+    }>
+
+    const capabilityToolMap: Record<string, string[]> = {
+      coding: ['run_command', 'file_operation'],
+      research: ['http_request']
+    }
+
+    const insertAgent = db.prepare(`
+      INSERT INTO agents (id, name, display_name, description, system_prompt,
+        llm_model, allowed_tools, is_active, is_template,
+        created_by, workspace_id, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `)
+
+    const now = Math.floor(Date.now() / 1000)
+
+    for (const row of agentConfigs) {
+      // 将 capabilities JSON 映射为 allowed_tools
+      let allowedTools: string[] = []
+      try {
+        const caps: string[] = JSON.parse(row.capabilities ?? '[]')
+        const toolSet = new Set<string>()
+        for (const cap of caps) {
+          const tools = capabilityToolMap[cap] ?? []
+          for (const t of tools) toolSet.add(t)
+        }
+        allowedTools = Array.from(toolSet)
+      } catch {
+        allowedTools = []
+      }
+
+      // TEXT → INTEGER 时间戳转换
+      const createdAtTs = row.created_at
+        ? Math.floor(new Date(row.created_at).getTime() / 1000)
+        : now
+      const updatedAtTs = row.updated_at
+        ? Math.floor(new Date(row.updated_at).getTime() / 1000)
+        : now
+
+      insertAgent.run(
+        row.id,
+        row.name,
+        row.name,                           // display_name 默认使用 name
+        row.description ?? null,
+        row.system_prompt,
+        row.llm_model ?? null,
+        JSON.stringify(allowedTools),
+        row.is_active,
+        row.is_template ?? 0,
+        row.user_id ?? null,                // user_id → created_by
+        row.workspace_id ?? null,
+        createdAtTs,
+        updatedAtTs
+      )
+    }
+
+    // 3. 在 chat_rooms 表中添加 agent_id 列
+    db.exec(`ALTER TABLE chat_rooms ADD COLUMN agent_id TEXT`)
+
+    // 4. 将旧 agent_configs 表重命名为 legacy 表，保留数据备查
+    db.exec(`ALTER TABLE agent_configs RENAME TO _legacy_agent_configs`)
+
+    // 5. 更新 schema 版本
+    db.prepare('UPDATE schema_version SET version = 7').run()
+  })
+
+  migrate()
+  log.info('Migration v6 → v7 completed')
 }
