@@ -5,6 +5,8 @@ import { createUserRepo } from './database/repositories/userRepo'
 import { createUserChannelRepo } from './database/repositories/userChannelRepo'
 import { createMemoryRepo } from './database/repositories/memoryRepo'
 import { createAgentConfigRepo } from './database/repositories/agentConfigRepo'
+import { createAgentRepo } from './database/repositories/agentRepo'
+import { createAgentSkillRepo } from './database/repositories/agentSkillRepo'
 import { createTaskLogRepo } from './database/repositories/taskLogRepo'
 import { createConversationRepo } from './database/repositories/conversationRepo'
 import { createMessageRepo } from './database/repositories/messageRepo'
@@ -96,6 +98,10 @@ export async function bootstrap(config: AppConfig) {
   const spanRepo = createSpanRepo(db)
   const traceLogger = new TraceLogger(traceRepo, spanRepo)
   log.info('TraceLogger initialized')
+
+  const agentRepo = createAgentRepo(db)
+  const agentSkillRepo = createAgentSkillRepo(db)
+  log.info('Agent repos initialized')
 
   // 2. LLM clients (dual: cheap router + strong executor) with auto-fallback
   const resolvedConfig = resolveModelConfig(config.llm)
@@ -240,7 +246,8 @@ export async function bootstrap(config: AppConfig) {
 
   // 8. IPC Bridges
   registerAllBridges({
-    ...repos, sessionManager, channelManager, costTracker, chatService
+    ...repos, sessionManager, channelManager, costTracker, chatService,
+    agentRepo, agentSkillRepo
   })
   registerSkillBridge({ skillRepo, skillVersionRepo, skillProposalRepo, skillLoader })
   registerTraceBridge({ traceRepo, spanRepo, traceLogger })
