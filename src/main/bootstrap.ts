@@ -29,6 +29,9 @@ import { LongTermMemory } from './memory/LongTermMemory'
 import { ShortTermMemory } from './memory/ShortTermMemory'
 import { MemoryRetriever } from './memory/MemoryRetriever'
 import { MemorySummarizer } from './memory/MemorySummarizer'
+import { MemoryExtractor } from './memory/MemoryExtractor'
+import { MemoryUpdateQueue } from './memory/MemoryUpdateQueue'
+import { AgentMemory } from './memory/AgentMemory'
 import { WorkerPool } from './worker/WorkerPool'
 import { registerAllBridges } from './bridge'
 import { registerSkillBridge } from './bridge/skillBridge'
@@ -104,17 +107,35 @@ export async function bootstrap(config: AppConfig) {
   })
 
   // 4. Memory system factories (workspace-aware)
+  const agentMemory = new AgentMemory(db)
+  const memoryExtractor = new MemoryExtractor(routerClient)
+  const longTermMemoryForQueue = new LongTermMemory(repos.memory)
+  const memoryUpdateQueue = new MemoryUpdateQueue(
+    memoryExtractor,
+    async (facts) => {
+      for (const fact of facts) {
+        await longTermMemoryForQueue.store({
+          userId: 'system',
+          category: fact.category,
+          content: fact.content,
+          keywords: fact.content.slice(0, 100),
+          importance: Math.round(fact.confidence * 10)
+        })
+      }
+    }
+  )
+
   const memoryRetrieverFactory = (_userId: string, _workspaceId: string) => {
     const longTerm = new LongTermMemory(repos.memory)
     const shortTerm = new ShortTermMemory()
-    return new MemoryRetriever(shortTerm, longTerm)
+    return new MemoryRetriever(shortTerm, longTerm, agentMemory)
   }
   const memorySummarizerFactory = () => new MemorySummarizer(routerClient)
   const longTermMemoryFactory = (_userId: string, _workspaceId: string) => new LongTermMemory(repos.memory)
 
   // 5. Director factory
   const directorFactory = (userId: string): DirectorAgent => {
-    const director = new DirectorAgent(userId, routerClient, executorClient)
+    const director = new DirectorAgent(userId, routerClient, executorClient, agentMemory)
     director.setWorkerPool(workerPool)
     director.setToolRegistry(toolRegistry)
 

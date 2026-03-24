@@ -8,6 +8,7 @@ import type { ManagerAgent } from './ManagerAgent'
 import type { LLMClient } from '../llm/types'
 import type { WorkerPool } from '../worker/WorkerPool'
 import type { ToolRegistry } from '../tool/ToolRegistry'
+import type { AgentMemory } from '../memory/AgentMemory'
 import { randomUUID } from 'crypto'
 import { createChildLogger } from '../logger'
 import { emitToRenderer } from '../bridge/eventEmitter'
@@ -39,16 +40,19 @@ export class DirectorAgent {
   private activeTasks = new Map<string, AbortController>()
   private workerPool?: WorkerPool
   private toolRegistry?: ToolRegistry
+  private agentMemory?: AgentMemory
 
   constructor(
     userId: string,
     routerClient: LLMClient,
-    executorClient: LLMClient
+    executorClient: LLMClient,
+    agentMemory?: AgentMemory
   ) {
     this.userId = userId
     this.bus = new AgentBus()
     this.routerClient = routerClient
     this.executorClient = executorClient
+    this.agentMemory = agentMemory
     this.limiter = new ConcurrencyLimiter(3)
     this.classifier = new IntentClassifier(routerClient, '')
     this.planner = new TaskPlanner(executorClient, this.managers)
@@ -137,6 +141,25 @@ export class DirectorAgent {
     this.toolRegistry = registry
   }
 
+  setAgentMemory(memory: AgentMemory): void {
+    this.agentMemory = memory
+  }
+
+  /**
+   * Inject memory context into a manager and all its worker agents.
+   */
+  private injectMemoryIntoManager(manager: ManagerAgent, workspaceId: string): void {
+    if (!this.agentMemory) return
+
+    const agentMemoryText = this.agentMemory.buildInjectionText(manager.config.name, workspaceId, 2000)
+    manager.setMemoryContext({ agentMemory: agentMemoryText, userMemory: [] })
+
+    for (const worker of manager.listWorkers()) {
+      const workerMemoryText = this.agentMemory.buildInjectionText(worker.config.name, workspaceId, 2000)
+      worker.setMemoryContext({ agentMemory: workerMemoryText, userMemory: [] })
+    }
+  }
+
   // ── Main entry point (same contract as CoordinatorAgent.handleMessage) ─
 
   async handleMessage(message: string, context: AgentContext): Promise<string> {
@@ -186,6 +209,9 @@ export class DirectorAgent {
       log.warn({ intent }, 'No manager found, falling back to quick answer')
       return this.quickAnswer(message, context)
     }
+
+    // 在任务执行前注入 agent 记忆上下文
+    this.injectMemoryIntoManager(manager, context.workspaceId ?? '')
 
     const taskId = randomUUID()
     const abortController = new AbortController()
@@ -327,6 +353,9 @@ export class DirectorAgent {
         tokenUsage: { prompt: 0, completion: 0 }
       }
     }
+
+    // 在任务执行前注入 agent 记忆上下文
+    this.injectMemoryIntoManager(manager, '')
 
     const taskId = randomUUID()
     const abortController = new AbortController()
