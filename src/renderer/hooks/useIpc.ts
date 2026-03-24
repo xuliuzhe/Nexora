@@ -2,6 +2,7 @@ import useSWR, { type SWRConfiguration } from 'swr'
 import { useCallback } from 'react'
 
 import type { AgentActivityEvent } from '../../shared/ipcChannels'
+import type { AgentLogEntry } from '../../main/agent/AgentLogger'
 
 declare global {
   interface Window {
@@ -10,6 +11,8 @@ declare global {
       on: (channel: string, callback: (...args: unknown[]) => void) => () => void
       onAgentActivity: (callback: (event: AgentActivityEvent) => void) => void
       offAgentActivity: () => void
+      onAgentLog: (callback: (entry: AgentLogEntry) => void) => () => void
+      offAgentLog: () => void
     }
   }
 }

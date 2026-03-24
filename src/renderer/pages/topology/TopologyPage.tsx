@@ -7,6 +7,7 @@ import { LoadingState } from '../../components'
 import { AgentNode } from './AgentNode'
 import { LayerGroup } from './LayerGroup'
 import { AgentDetailPanel } from './AgentDetailPanel'
+import { AgentLogPanel } from './AgentLogPanel'
 import type { AgentNodeData, AgentStatus } from './types'
 import './topology.css'
 
@@ -28,6 +29,7 @@ export default function TopologyPage() {
   const { data, loading } = useIpc<AgentNodeData[]>(IPC.AGENT_TOPOLOGY_STATE)
   const [selected, setSelected] = useState<string | null>(null)
   const [agentStatuses, setAgentStatuses] = useState<Map<string, LiveState>>(new Map())
+  const [logCollapsed, setLogCollapsed] = useState(true)
 
   useEffect(() => {
     const handler = (event: AgentActivityEvent) => {
@@ -208,6 +210,12 @@ export default function TopologyPage() {
         onClose={() => setSelected(null)}
         roomId={selectedRoomId}
         onNavigateToRoom={handleNavigateToRoom}
+      />
+
+      {/* Bottom log drawer */}
+      <AgentLogPanel
+        collapsed={logCollapsed}
+        onToggle={() => setLogCollapsed(prev => !prev)}
       />
     </div>
   )

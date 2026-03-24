@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { AgentActivityEvent } from './main/bridge/agentEventRelay'
+import type { AgentLogEntry } from './main/agent/AgentLogger'
 
 contextBridge.exposeInMainWorld('electronAPI', {
   invoke: (channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args),
@@ -15,5 +16,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   offAgentActivity: () => {
     ipcRenderer.removeAllListeners('event:agent:activity')
+  },
+  onAgentLog: (callback: (entry: AgentLogEntry) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, data: AgentLogEntry) => callback(data)
+    ipcRenderer.on('event:agent:log', handler)
+    return () => ipcRenderer.removeListener('event:agent:log', handler)
+  },
+  offAgentLog: () => {
+    ipcRenderer.removeAllListeners('event:agent:log')
   }
 })
