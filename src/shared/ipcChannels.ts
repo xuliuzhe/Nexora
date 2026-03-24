@@ -81,6 +81,7 @@ export const IPC = {
   CHAT_HISTORY: 'chat:history',
   CHAT_SEND: 'chat:send',
   CHAT_CANCEL: 'chat:cancel',
+  CHAT_ROOM_AGENT: 'chat:room:agent',
 
   // Skills
   SKILL_LIST: 'skill:list',

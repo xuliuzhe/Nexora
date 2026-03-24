@@ -51,6 +51,7 @@ export interface AgentContext {
   toolExecutor?: ToolExecutorFn
   onProgress?: (event: ToolProgressEvent) => void
   workingDir?: string
+  targetAgent?: string
 }
 
 export type AgentEventType =

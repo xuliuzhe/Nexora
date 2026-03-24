@@ -31,6 +31,15 @@ export default function TopologyPage() {
   const [agentStatuses, setAgentStatuses] = useState<Map<string, LiveState>>(new Map())
   const [logCollapsed, setLogCollapsed] = useState(true)
 
+  // Fetch user & workspace context for chat
+  const { data: users } = useIpc<Array<{ id: string }>>(IPC.USER_LIST)
+  const currentUserId = users?.[0]?.id
+  const { data: defaultWs } = useIpc<{ id: string } | null>(
+    currentUserId ? IPC.WORKSPACE_GET_DEFAULT : (null as any),
+    currentUserId ? currentUserId : undefined
+  )
+  const currentWorkspaceId = defaultWs?.id
+
   useEffect(() => {
     const handler = (event: AgentActivityEvent) => {
       const newStatus = toAgentStatus(event.status)
@@ -210,6 +219,8 @@ export default function TopologyPage() {
         onClose={() => setSelected(null)}
         roomId={selectedRoomId}
         onNavigateToRoom={handleNavigateToRoom}
+        userId={currentUserId}
+        workspaceId={currentWorkspaceId}
       />
 
       {/* Bottom log drawer */}

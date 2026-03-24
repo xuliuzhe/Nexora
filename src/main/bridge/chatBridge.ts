@@ -40,4 +40,10 @@ export function registerChatBridge(deps: BridgeDeps): void {
   ipcMain.handle(IPC.CHAT_CANCEL, (_e, roomId: string) => {
     chatService.cancelExecution(roomId)
   })
+
+  ipcMain.handle(IPC.CHAT_ROOM_AGENT, (_e, args: [string, string, string, string]) => {
+    const [userId, workspaceId, agentName, title] = args
+    log.info({ userId, workspaceId, agentName }, 'Getting or creating agent chat room')
+    return chatService.getOrCreateAgentRoom(userId, workspaceId, agentName, title)
+  })
 }

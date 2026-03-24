@@ -41,6 +41,9 @@ export function runMigrations(db: Database.Database): void {
     if (currentVersion < 7) {
       migrateV6ToV7(db)
     }
+    if (currentVersion < 8) {
+      migrateV7ToV8(db)
+    }
   }
 }
 
@@ -589,4 +592,22 @@ function migrateV6ToV7(db: Database.Database): void {
 
   migrate()
   log.info('Migration v6 → v7 completed')
+}
+
+function migrateV7ToV8(db: Database.Database): void {
+  log.info('Running migration v7 → v8: Adding agent_name to chat_rooms')
+
+  const migrate = db.transaction(() => {
+    // 1. Add agent_name column to chat_rooms
+    db.exec(`ALTER TABLE chat_rooms ADD COLUMN agent_name TEXT`)
+
+    // 2. Create composite index for agent room lookup
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_chat_rooms_agent ON chat_rooms(user_id, workspace_id, agent_name)`)
+
+    // 3. Update schema version
+    db.prepare('UPDATE schema_version SET version = 8').run()
+  })
+
+  migrate()
+  log.info('Migration v7 → v8 completed')
 }

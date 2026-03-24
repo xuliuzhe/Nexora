@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import { Tag, Descriptions } from '@arco-design/web-react'
 import { IconClose, IconMessage } from '@arco-design/web-react/icon'
 import type { AgentNodeData, AgentStatus } from './types'
+import { TopologyChat } from './TopologyChat'
 
 const STATUS_COLORS: Record<AgentStatus, string> = {
   idle: '#6b7280',
@@ -31,9 +33,12 @@ interface AgentDetailPanelProps {
   roomId?: string
   /** Navigate callback — pass useNavigate() result from parent */
   onNavigateToRoom?: (roomId: string) => void
+  userId?: string
+  workspaceId?: string
 }
 
-export function AgentDetailPanel({ agent, onClose, roomId, onNavigateToRoom }: AgentDetailPanelProps) {
+export function AgentDetailPanel({ agent, onClose, roomId, onNavigateToRoom, userId, workspaceId }: AgentDetailPanelProps) {
+  const [chatOpen, setChatOpen] = useState(false)
   if (!agent) return null
 
   return (
@@ -48,7 +53,7 @@ export function AgentDetailPanel({ agent, onClose, roomId, onNavigateToRoom }: A
         </button>
       </div>
 
-      <div className="topo-detail-body">
+      <div className={`topo-detail-body${chatOpen ? ' topo-detail-body--compact' : ''}`}>
         <Descriptions
           column={1}
           size="small"
@@ -151,6 +156,29 @@ export function AgentDetailPanel({ agent, onClose, roomId, onNavigateToRoom }: A
           </div>
         )}
       </div>
+
+      {/* Chat toggle bar */}
+      {userId && workspaceId && (
+        <div className="topo-chat-toggle">
+          <button
+            className="topo-chat-toggle-btn"
+            onClick={() => setChatOpen(prev => !prev)}
+          >
+            <IconMessage />
+            {chatOpen ? '收起对话' : '发起对话'}
+          </button>
+        </div>
+      )}
+
+      {/* Embedded chat panel */}
+      {chatOpen && userId && workspaceId && (
+        <TopologyChat
+          agentName={agent.name}
+          agentDisplayName={agent.displayName}
+          userId={userId}
+          workspaceId={workspaceId}
+        />
+      )}
     </div>
   )
 }

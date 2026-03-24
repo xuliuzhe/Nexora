@@ -12,6 +12,7 @@ function rowToRoom(row: ChatRoomRow): ChatRoom {
     workspaceId: row.workspace_id,
     title: row.title,
     agentId: row.agent_id ?? undefined,
+    agentName: row.agent_name ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at
   }
@@ -44,13 +45,20 @@ export function createChatRepo(db: Database.Database) {
   let seq = 0
 
   return {
-    createRoom(userId: string, workspaceId: string, title = 'New Chat'): ChatRoom {
+    createRoom(userId: string, workspaceId: string, title = 'New Chat', agentName?: string): ChatRoom {
       const id = randomUUID()
       const now = Math.floor(Date.now() / 1000)
       db.prepare(
-        'INSERT INTO chat_rooms (id, user_id, workspace_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
-      ).run(id, userId, workspaceId, title, now, now)
+        'INSERT INTO chat_rooms (id, user_id, workspace_id, title, agent_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      ).run(id, userId, workspaceId, title, agentName ?? null, now, now)
       return rowToRoom(db.prepare('SELECT * FROM chat_rooms WHERE id = ?').get(id) as ChatRoomRow)
+    },
+
+    getRoomByAgentName(userId: string, workspaceId: string, agentName: string): ChatRoom | undefined {
+      const row = db.prepare(
+        'SELECT * FROM chat_rooms WHERE user_id = ? AND workspace_id = ? AND agent_name = ? ORDER BY updated_at DESC LIMIT 1'
+      ).get(userId, workspaceId, agentName) as ChatRoomRow | undefined
+      return row ? rowToRoom(row) : undefined
     },
 
     getRooms(userId: string, workspaceId: string): ChatRoom[] {

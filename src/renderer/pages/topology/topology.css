@@ -354,9 +354,13 @@
 }
 
 .topo-detail-body {
-  flex: 1;
   overflow-y: auto;
   padding: 20px;
+}
+
+.topo-detail-body--compact {
+  max-height: 40vh;
+  flex-shrink: 1;
 }
 
 .topo-detail-body .arco-descriptions {
@@ -540,4 +544,81 @@
 .agent-log-message {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ── Chat toggle bar ── */
+
+.topo-chat-toggle {
+  padding: 8px 16px;
+  border-top: 1px solid var(--border-light);
+  flex-shrink: 0;
+}
+
+.topo-chat-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--primary);
+  background: rgba(77, 159, 255, 0.08);
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  width: 100%;
+  justify-content: center;
+  transition: background 0.15s ease;
+}
+
+.topo-chat-toggle-btn:hover {
+  background: rgba(77, 159, 255, 0.16);
+}
+
+/* ── Embedded topology chat ── */
+
+.topo-chat {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border-light);
+  min-height: 300px;
+  overflow: hidden;
+}
+
+.topo-chat-loading {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.topo-chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 0;
+}
+
+.topo-chat-empty {
+  text-align: center;
+  color: var(--text-disabled);
+  font-size: 13px;
+  padding: 32px 16px;
+}
+
+.topo-chat-status {
+  text-align: center;
+  padding: 8px 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* Compact overrides for chat messages inside topology panel */
+.topo-chat .markdown-content {
+  font-size: 14px;
+}
+
+.topo-chat-messages > div {
+  padding-left: 12px !important;
+  padding-right: 12px !important;
 }

@@ -167,6 +167,11 @@ export class DirectorAgent {
     log.info({ userId: this.userId, msgLen: message.length }, 'Handling message')
     AgentLogger.log('director', 'router', 'info', `收到用户消息: ${message.substring(0, 100)}`)
 
+    // Targeted agent routing — skip classification and route directly
+    if (context.targetAgent) {
+      return this.executeTargetedAgent(message, context)
+    }
+
     const intent = await this.classifier.classify(message)
     log.debug({ intent: intent.type, agent: intent.agentName }, 'Intent classified')
     AgentLogger.log('director', 'router', 'info', `意图分类: ${intent.type}${intent.agentName ? ` → ${intent.agentName}` : ''}`)
@@ -253,6 +258,42 @@ export class DirectorAgent {
     } finally {
       this.activeTasks.delete(taskId)
     }
+  }
+
+  // ── targeted_agent branch ───────────────────────────────────────────
+
+  /**
+   * Route directly to a named agent, bypassing intent classification.
+   * Looks for a matching manager first, then searches workers across all managers.
+   * Falls back to normal handleMessage flow if no match is found.
+   */
+  private async executeTargetedAgent(message: string, context: AgentContext): Promise<string> {
+    const targetName = context.targetAgent!
+    log.info({ targetAgent: targetName }, 'Targeted agent routing')
+    AgentLogger.log('director', 'router', 'info', `定向路由至 Agent: ${targetName}`)
+
+    // 1. Check if target matches a manager name
+    const manager = this.managers.get(targetName)
+    if (manager) {
+      const intent: IntentResult = { type: 'single_agent', agentName: targetName, confidence: 1, reasoning: 'targeted routing' }
+      return this.executeSingleAgent(message, intent, context)
+    }
+
+    // 2. Search workers across all managers
+    for (const mgr of this.managers.values()) {
+      for (const worker of mgr.listWorkers()) {
+        if (worker.config.name === targetName) {
+          log.info({ targetAgent: targetName, manager: mgr.config.name }, 'Routing to worker via parent manager')
+          const intent: IntentResult = { type: 'single_agent', agentName: mgr.config.name, confidence: 1, reasoning: 'targeted routing via parent manager' }
+          return this.executeSingleAgent(message, intent, context)
+        }
+      }
+    }
+
+    // 3. Fallback — remove targetAgent to avoid infinite loop and use normal routing
+    log.warn({ targetAgent: targetName }, 'Targeted agent not found, falling back to normal routing')
+    const fallbackContext = { ...context, targetAgent: undefined }
+    return this.handleMessage(message, fallbackContext)
   }
 
   // ── multi_agent branch ────────────────────────────────────────────────

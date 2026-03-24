@@ -23,8 +23,14 @@ export class ChatService {
     private agentRepo?: AgentRepo
   ) {}
 
-  createRoom(userId: string, workspaceId: string, title?: string): ChatRoom {
-    return this.repo.createRoom(userId, workspaceId, title)
+  createRoom(userId: string, workspaceId: string, title?: string, agentName?: string): ChatRoom {
+    return this.repo.createRoom(userId, workspaceId, title, agentName)
+  }
+
+  getOrCreateAgentRoom(userId: string, workspaceId: string, agentName: string, title: string): ChatRoom {
+    const existing = this.repo.getRoomByAgentName(userId, workspaceId, agentName)
+    if (existing) return existing
+    return this.repo.createRoom(userId, workspaceId, title, agentName)
   }
 
   getRooms(userId: string, workspaceId: string): ChatRoom[] {
@@ -83,6 +89,7 @@ export class ChatService {
         llmClient: undefined as any, // Coordinator uses its own clients
         memories: [],
         abortSignal: abortController.signal,
+        targetAgent: room?.agentName && room.agentName !== 'director' ? room.agentName : undefined,
         onProgress: (event: ToolProgressEvent) => {
           this.handleToolProgress(roomId, event)
         }

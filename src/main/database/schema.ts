@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 7
+export const SCHEMA_VERSION = 8
 
 export const CREATE_TABLES = `
 -- 用户表
@@ -137,12 +137,15 @@ CREATE TABLE IF NOT EXISTS chat_rooms (
   user_id TEXT NOT NULL,
   workspace_id TEXT NOT NULL,
   title TEXT DEFAULT 'New Chat',
+  agent_id TEXT,
+  agent_name TEXT,
   created_at INTEGER NOT NULL DEFAULT (unixepoch()),
   updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
   FOREIGN KEY (workspace_id) REFERENCES workspaces(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_chat_rooms_user ON chat_rooms(user_id, workspace_id);
+CREATE INDEX IF NOT EXISTS idx_chat_rooms_agent ON chat_rooms(user_id, workspace_id, agent_name);
 
 -- 聊天消息表
 CREATE TABLE IF NOT EXISTS chat_messages (
