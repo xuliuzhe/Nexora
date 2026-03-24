@@ -85,6 +85,15 @@ export const IPC = {
   SKILL_TOGGLE: 'skill:toggle',
   SKILL_INSTALL: 'skill:install',
   SKILL_UNINSTALL: 'skill:uninstall',
+  SKILL_CREATE: 'skill:create',
+  SKILL_UPDATE: 'skill:update',
+  SKILL_DELETE: 'skill:delete',
+  SKILL_VERSIONS: 'skill:versions',
+  SKILL_ROLLBACK: 'skill:rollback',
+  SKILL_PROPOSALS: 'skill:proposals',
+  SKILL_PROPOSAL_REVIEW: 'skill:proposal:review',
+  SKILL_RELOAD_FILES: 'skill:reload-files',
+  EVENT_SKILL_PROPOSAL: 'event:skill:proposal',
 
   // System
   ONBOARDING_STATUS: 'onboarding:status',
