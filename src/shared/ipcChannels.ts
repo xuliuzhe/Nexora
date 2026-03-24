@@ -65,6 +65,13 @@ export const IPC = {
   CHAT_SEND: 'chat:send',
   CHAT_CANCEL: 'chat:cancel',
 
+  // Skills
+  SKILL_LIST: 'skill:list',
+  SKILL_GET: 'skill:get',
+  SKILL_TOGGLE: 'skill:toggle',
+  SKILL_INSTALL: 'skill:install',
+  SKILL_UNINSTALL: 'skill:uninstall',
+
   // System
   ONBOARDING_STATUS: 'onboarding:status',
   ONBOARDING_COMPLETE: 'onboarding:complete',
