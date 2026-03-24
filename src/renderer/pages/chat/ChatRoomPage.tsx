@@ -36,6 +36,14 @@ export default function ChatRoomPage() {
   }, [workspaces, selectedWorkspaceId])
 
   const { rooms, createRoom, deleteRoom } = useChatRooms(selectedUserId, selectedWorkspaceId)
+
+  // Auto-select the most recent room when returning to the page
+  useEffect(() => {
+    if (rooms.length > 0 && !selectedRoomId) {
+      setSelectedRoomId(rooms[0].id)
+    }
+  }, [rooms, selectedRoomId])
+
   const { messages, loading, isProcessing, status, sendMessage, cancelExecution } = useChat(selectedRoomId)
 
   const handleCreateRoom = async () => {

@@ -22,10 +22,6 @@ export function useIpc<T>(channel: string, args?: unknown, options?: SWRConfigur
   const key = args !== undefined ? `${channel}:${JSON.stringify(args)}` : channel
 
   const fetcher = useCallback(async () => {
-    // Handle array args correctly by spreading them
-    if (Array.isArray(args)) {
-      return window.electronAPI.invoke(channel, ...args) as Promise<T>
-    }
     return window.electronAPI.invoke(channel, args) as Promise<T>
   }, [channel, args])
 
