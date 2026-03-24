@@ -1,4 +1,4 @@
-import { ipcMain, BrowserWindow } from 'electron'
+import { ipcMain } from 'electron'
 import { IPC } from '../../shared/ipcChannels'
 import type { SkillLoader } from '../skill/SkillLoader'
 import type { createSkillRepo } from '../database/repositories/skillRepo'
@@ -10,6 +10,13 @@ interface SkillBridgeDeps {
   skillVersionRepo: ReturnType<typeof createSkillVersionRepo>
   skillProposalRepo: ReturnType<typeof createSkillProposalRepo>
   skillLoader: SkillLoader
+}
+
+/** Serialize a string[] to JSON string for storage, or pass through if already string */
+function serializeTags(value: string[] | string | undefined): string | undefined {
+  if (value === undefined) return undefined
+  if (Array.isArray(value)) return JSON.stringify(value)
+  return value
 }
 
 export function registerSkillBridge(deps: SkillBridgeDeps): void {
@@ -26,7 +33,11 @@ export function registerSkillBridge(deps: SkillBridgeDeps): void {
   ipcMain.handle(IPC.SKILL_CREATE, async (_e, data: {
     name: string; displayName: string; description: string; content: string;
     tags?: string[]; workspaceId?: string; createdBy?: string
-  }) => skillRepo.create({ ...data, source: 'user' }))
+  }) => skillRepo.create({
+    ...data,
+    source: 'user',
+    tags: serializeTags(data.tags),
+  }))
 
   ipcMain.handle(IPC.SKILL_UPDATE, async (_e, id: string, data: {
     content?: string; displayName?: string; description?: string;
@@ -35,7 +46,10 @@ export function registerSkillBridge(deps: SkillBridgeDeps): void {
     if (data.content !== undefined) {
       skillRepo.updateContent(id, data.content, data.changeNote)
     }
-    const { content: _, changeNote: __, ...meta } = data
+    const { content: _c, changeNote: _n, autoApprove, tags, ...rest } = data
+    const meta: Parameters<typeof skillRepo.update>[1] = { ...rest }
+    if (tags !== undefined) meta.tags = serializeTags(tags)
+    if (autoApprove !== undefined) meta.autoApprove = autoApprove ? 1 : 0
     if (Object.keys(meta).length > 0) {
       skillRepo.update(id, meta)
     }
@@ -82,8 +96,9 @@ export function registerSkillBridge(deps: SkillBridgeDeps): void {
           name: skill.name, displayName: skill.name,
           description: skill.description, content: skill.content,
           source: 'file', filePath: skill.skillFile,
-          tags: skill.tags, allowedTools: skill.allowedTools,
-          allowedAgents: skill.allowedAgents,
+          tags: JSON.stringify(skill.tags),
+          allowedTools: JSON.stringify(skill.allowedTools),
+          allowedAgents: JSON.stringify(skill.allowedAgents),
         })
         synced++
       }

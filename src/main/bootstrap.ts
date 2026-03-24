@@ -51,7 +51,10 @@ import { createChatRepo } from './database/repositories/chatRepo'
 import { ChatService } from './chat/ChatService'
 import { ChatEventEmitter } from './chat/ChatEventEmitter'
 import { SkillLoader } from './skill/SkillLoader'
-import { SkillRepository } from './skill/SkillRepository'
+import { createSkillRepo } from './database/repositories/skillRepo'
+import { createSkillVersionRepo } from './database/repositories/skillVersionRepo'
+import { createSkillProposalRepo } from './database/repositories/skillProposalRepo'
+import { ProposeSkillUpdateTool } from './tool/builtin/ProposeSkillUpdateTool'
 
 const log = createChildLogger('bootstrap')
 
@@ -96,7 +99,6 @@ export async function bootstrap(config: AppConfig) {
   toolRegistry.register(new RunCommandTool())
   toolRegistry.register(new FileOperationTool())
   toolRegistry.register(new HttpRequestTool())
-  log.info({ tools: toolRegistry.list() }, 'Tool registry initialized')
 
   // 3. Worker thread pool
   const workerPool = new WorkerPool(config.workerPoolSize ?? 3, {
@@ -186,8 +188,33 @@ export async function bootstrap(config: AppConfig) {
   const skillsPath = config.skillsPath ?? path.join(__dirname, '..', 'skills')
   const skillLoader = new SkillLoader(skillsPath)
   skillLoader.loadAll()
-  const skillRepo = new SkillRepository(db)
-  log.info({ count: skillLoader.getAll().length, skillsPath }, 'Skill system initialized')
+  const skillRepo = createSkillRepo(db)
+  const skillVersionRepo = createSkillVersionRepo(db)
+  const skillProposalRepo = createSkillProposalRepo(db)
+
+  // Sync file skills to database on startup
+  const fileSkills = skillLoader.getAll()
+  for (const skill of fileSkills) {
+    const existing = skillRepo.getByNameAndWorkspace(skill.name)
+    if (!existing) {
+      skillRepo.create({
+        name: skill.name, displayName: skill.name, description: skill.description,
+        content: skill.content, source: skill.category === 'builtin' ? 'builtin' : 'file',
+        filePath: skill.skillFile,
+        tags: JSON.stringify(skill.tags),
+        allowedTools: JSON.stringify(skill.allowedTools),
+        allowedAgents: JSON.stringify(skill.allowedAgents),
+      })
+    } else if (existing.source === 'file' || existing.source === 'builtin') {
+      if (existing.content !== skill.content) {
+        skillRepo.updateContent(existing.id, skill.content, 'File sync on startup')
+      }
+    }
+  }
+  log.info({ count: fileSkills.length }, 'File skills synced to database')
+
+  toolRegistry.register(new ProposeSkillUpdateTool(skillRepo, skillProposalRepo))
+  log.info({ tools: toolRegistry.list() }, 'Tool registry initialized')
 
   // 6. Channel system (workspace-aware)
   const sessionManager = new SessionManager(repos.userChannel, repos.workspace, directorFactory)
@@ -206,7 +233,7 @@ export async function bootstrap(config: AppConfig) {
   registerAllBridges({
     ...repos, sessionManager, channelManager, costTracker, chatService
   })
-  registerSkillBridge(skillLoader, skillRepo)
+  registerSkillBridge({ skillRepo, skillVersionRepo, skillProposalRepo, skillLoader })
   log.info('IPC bridges registered')
 
   log.info('Nexora started successfully')
