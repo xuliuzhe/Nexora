@@ -55,6 +55,10 @@ import { createSkillRepo } from './database/repositories/skillRepo'
 import { createSkillVersionRepo } from './database/repositories/skillVersionRepo'
 import { createSkillProposalRepo } from './database/repositories/skillProposalRepo'
 import { ProposeSkillUpdateTool } from './tool/builtin/ProposeSkillUpdateTool'
+import { createTraceRepo } from './database/repositories/traceRepo'
+import { createSpanRepo } from './database/repositories/spanRepo'
+import { TraceLogger } from './log/TraceLogger'
+import { registerTraceBridge } from './bridge/traceBridge'
 
 const log = createChildLogger('bootstrap')
 
@@ -87,6 +91,11 @@ export async function bootstrap(config: AppConfig) {
     chat: createChatRepo(db)
   }
   log.info('Database initialized')
+
+  const traceRepo = createTraceRepo(db)
+  const spanRepo = createSpanRepo(db)
+  const traceLogger = new TraceLogger(traceRepo, spanRepo)
+  log.info('TraceLogger initialized')
 
   // 2. LLM clients (dual: cheap router + strong executor) with auto-fallback
   const resolvedConfig = resolveModelConfig(config.llm)
@@ -234,6 +243,7 @@ export async function bootstrap(config: AppConfig) {
     ...repos, sessionManager, channelManager, costTracker, chatService
   })
   registerSkillBridge({ skillRepo, skillVersionRepo, skillProposalRepo, skillLoader })
+  registerTraceBridge({ traceRepo, spanRepo, traceLogger })
   log.info('IPC bridges registered')
 
   log.info('Nexora started successfully')
