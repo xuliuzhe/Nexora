@@ -15,12 +15,15 @@ import { CostTracker } from './llm/CostTracker'
 import { ChannelManager } from './channel/ChannelManager'
 import { SessionManager } from './channel/SessionManager'
 import { FeishuPlugin } from './channel/plugins/feishu/FeishuPlugin'
-import { CoordinatorAgent } from './agent/CoordinatorAgent'
+import { DirectorAgent } from './agent/DirectorAgent'
+import { ResearchManager } from './agent/builtin/managers/ResearchManager'
+import { DevManager } from './agent/builtin/managers/DevManager'
+import { ContentManager } from './agent/builtin/managers/ContentManager'
+import { DataManager } from './agent/builtin/managers/DataManager'
 import { CodingAgent } from './agent/builtin/CodingAgent'
 import { ResearchAgent } from './agent/builtin/ResearchAgent'
 import { FileAgent } from './agent/builtin/FileAgent'
 import { SummaryAgent } from './agent/builtin/SummaryAgent'
-import { BUILTIN_TEMPLATES } from './agent/templates/builtinTemplates'
 import { LongTermMemory } from './memory/LongTermMemory'
 import { ShortTermMemory } from './memory/ShortTermMemory'
 import { MemoryRetriever } from './memory/MemoryRetriever'
@@ -104,31 +107,42 @@ export async function bootstrap(config: AppConfig) {
   const memorySummarizerFactory = () => new MemorySummarizer(routerClient)
   const longTermMemoryFactory = (_userId: string, _workspaceId: string) => new LongTermMemory(repos.memory)
 
-  // 5. Coordinator factory
-  const coordinatorFactory = (userId: string) => {
-    const coordinator = new CoordinatorAgent(userId, routerClient, executorClient)
-    coordinator.setWorkerPool(workerPool)
-    coordinator.setToolRegistry(toolRegistry)
-    // Register builtin agents
-    coordinator.registry.register(new CodingAgent(coordinator.bus))
-    coordinator.registry.register(new ResearchAgent(coordinator.bus))
-    coordinator.registry.register(new FileAgent(coordinator.bus))
-    coordinator.registry.register(new SummaryAgent(coordinator.bus))
-    // Register templates
-    for (const template of BUILTIN_TEMPLATES) {
-      coordinator.registry.registerTemplate(template)
-    }
-    coordinator.refreshClassifier()
-    return coordinator
+  // 5. Director factory
+  const directorFactory = (userId: string): DirectorAgent => {
+    const director = new DirectorAgent(userId, routerClient, executorClient)
+    director.setWorkerPool(workerPool)
+    director.setToolRegistry(toolRegistry)
+
+    // ResearchManager with ResearchAgent + SummaryAgent workers
+    const researchMgr = new ResearchManager(director.bus)
+    researchMgr.registerWorker(new ResearchAgent(director.bus))
+    researchMgr.registerWorker(new SummaryAgent(director.bus))
+    director.registerManager(researchMgr)
+
+    // DevManager with CodingAgent + FileAgent workers
+    const devMgr = new DevManager(director.bus)
+    devMgr.registerWorker(new CodingAgent(director.bus))
+    devMgr.registerWorker(new FileAgent(director.bus))
+    director.registerManager(devMgr)
+
+    // ContentManager — no workers in Phase 1
+    director.registerManager(new ContentManager(director.bus))
+
+    // DataManager — no workers in Phase 1
+    director.registerManager(new DataManager(director.bus))
+
+    director.registerHierarchy()
+    director.refreshClassifier()
+    return director
   }
 
   // 5.5 Chat service
   const chatEmitter = new ChatEventEmitter()
-  const chatService = new ChatService(repos.chat, coordinatorFactory, chatEmitter)
+  const chatService = new ChatService(repos.chat, directorFactory, chatEmitter)
   log.info('Chat service initialized')
 
   // 6. Channel system (workspace-aware)
-  const sessionManager = new SessionManager(repos.userChannel, repos.workspace, coordinatorFactory)
+  const sessionManager = new SessionManager(repos.userChannel, repos.workspace, directorFactory)
   const channelManager = new ChannelManager(
     sessionManager, memoryRetrieverFactory,
     memorySummarizerFactory, longTermMemoryFactory,

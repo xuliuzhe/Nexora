@@ -1,17 +1,17 @@
 import type { createChatRepo } from '../database/repositories/chatRepo'
 import type { ChatEventEmitter } from './ChatEventEmitter'
 import type { ChatRoom, ChatMessage } from './types'
-import type { CoordinatorAgent } from '../agent/CoordinatorAgent'
+import type { DirectorAgent } from '../agent/DirectorAgent'
 import type { AgentContext, ToolProgressEvent } from '../agent/types'
 import { createChildLogger } from '../logger'
 
 const log = createChildLogger('chat-service')
 
-type CoordinatorFactory = (userId: string) => CoordinatorAgent
+type CoordinatorFactory = (userId: string) => DirectorAgent
 type ChatRepo = ReturnType<typeof createChatRepo>
 
 export class ChatService {
-  private coordinators = new Map<string, CoordinatorAgent>()
+  private coordinators = new Map<string, DirectorAgent>()
   private activeAborts = new Map<string, AbortController>()
 
   constructor(
@@ -109,7 +109,7 @@ export class ChatService {
     }
   }
 
-  private getCoordinator(userId: string): CoordinatorAgent {
+  private getCoordinator(userId: string): DirectorAgent {
     let coordinator = this.coordinators.get(userId)
     if (!coordinator) {
       coordinator = this.coordinatorFactory(userId)

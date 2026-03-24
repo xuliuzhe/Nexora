@@ -1,4 +1,4 @@
-import type { CoordinatorAgent } from '../agent/CoordinatorAgent'
+import type { DirectorAgent } from '../agent/DirectorAgent'
 import type { createUserChannelRepo } from '../database/repositories/userChannelRepo'
 import type { createWorkspaceRepo } from '../database/repositories/workspaceRepo'
 import { createChildLogger } from '../logger'
@@ -11,7 +11,7 @@ type WorkspaceRepo = ReturnType<typeof createWorkspaceRepo>
 interface Session {
   userId: string
   workspaceId: string
-  coordinator: CoordinatorAgent
+  coordinator: DirectorAgent
   lastActivity: number
 }
 
@@ -23,7 +23,7 @@ export class SessionManager {
   constructor(
     private userChannelRepo: UserChannelRepo,
     private workspaceRepo: WorkspaceRepo,
-    private coordinatorFactory: (userId: string) => CoordinatorAgent,
+    private coordinatorFactory: (userId: string) => DirectorAgent,
     staleTimeoutMs = 24 * 60 * 60 * 1000
   ) {
     this.staleTimeoutMs = staleTimeoutMs
@@ -31,7 +31,7 @@ export class SessionManager {
   }
 
   async getCoordinator(channelName: string, channelUserId: string, workspaceId?: string): Promise<{
-    userId: string; workspaceId: string; coordinator: CoordinatorAgent
+    userId: string; workspaceId: string; coordinator: DirectorAgent
   } | null> {
     const binding = this.userChannelRepo.getByChannel(channelName, channelUserId)
     if (!binding) return null
