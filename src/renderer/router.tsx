@@ -8,6 +8,8 @@ import AgentConfigPage from './pages/agents/AgentConfigPage'
 import WorkspacesPage from './pages/workspaces/WorkspacesPage'
 import ConversationsPage from './pages/conversations/ConversationsPage'
 import LogsPage from './pages/logs/LogsPage'
+import TraceListPage from './pages/logs/TraceListPage'
+import TraceDetailPage from './pages/logs/TraceDetailPage'
 import SettingsPage from './pages/settings/SettingsPage'
 import ChatRoomPage from './pages/chat/ChatRoomPage'
 import OnboardingPage from './pages/onboarding/OnboardingPage'
@@ -29,7 +31,8 @@ export const router = createHashRouter([
       { path: 'agents/:id', Component: AgentConfigPage },
       { path: 'topology', Component: TopologyPage },
       { path: 'conversations', Component: ConversationsPage },
-      { path: 'logs', Component: LogsPage },
+      { path: 'logs', Component: TraceListPage },
+      { path: 'logs/trace/:traceId', Component: TraceDetailPage },
       { path: 'settings', Component: SettingsPage },
       { path: 'chat', Component: ChatRoomPage },
       { path: 'onboarding', Component: OnboardingPage },
