@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 5
+export const SCHEMA_VERSION = 6
 
 export const CREATE_TABLES = `
 -- 用户表
@@ -279,4 +279,49 @@ CREATE INDEX IF NOT EXISTS idx_skill_ws ON skills(workspace_id);
 CREATE INDEX IF NOT EXISTS idx_skill_source ON skills(source);
 CREATE INDEX IF NOT EXISTS idx_sv_skill ON skill_versions(skill_id, version);
 CREATE INDEX IF NOT EXISTS idx_sup_skill ON skill_update_proposals(skill_id, status);
+
+-- Traces 表（一次完整的 Agent 执行记录）
+CREATE TABLE IF NOT EXISTS traces (
+  id TEXT PRIMARY KEY,
+  conversation_id TEXT,
+  room_id TEXT,
+  agent_name TEXT,
+  user_id TEXT NOT NULL,
+  workspace_id TEXT,
+  input_text TEXT,
+  output_text TEXT,
+  status TEXT DEFAULT 'running',
+  total_duration_ms INTEGER,
+  total_prompt_tokens INTEGER DEFAULT 0,
+  total_completion_tokens INTEGER DEFAULT 0,
+  created_at INTEGER DEFAULT (unixepoch()),
+  completed_at INTEGER
+);
+
+-- Spans 表（Trace 内的单个执行步骤）
+CREATE TABLE IF NOT EXISTS spans (
+  id TEXT PRIMARY KEY,
+  trace_id TEXT NOT NULL,
+  parent_span_id TEXT,
+  seq INTEGER DEFAULT 0,
+  agent_name TEXT NOT NULL,
+  span_type TEXT NOT NULL,
+  name TEXT NOT NULL,
+  input TEXT,
+  output TEXT,
+  status TEXT DEFAULT 'running',
+  duration_ms INTEGER,
+  prompt_tokens INTEGER DEFAULT 0,
+  completion_tokens INTEGER DEFAULT 0,
+  metadata TEXT,
+  created_at INTEGER DEFAULT (unixepoch()),
+  completed_at INTEGER,
+  FOREIGN KEY (trace_id) REFERENCES traces(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_span_trace ON spans(trace_id, seq);
+CREATE INDEX IF NOT EXISTS idx_span_agent ON spans(agent_name, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_trace_room ON traces(room_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_trace_user ON traces(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_trace_workspace ON traces(workspace_id, created_at DESC);
 `

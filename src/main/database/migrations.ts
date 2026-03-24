@@ -35,6 +35,9 @@ export function runMigrations(db: Database.Database): void {
     if (currentVersion < 5) {
       migrateV4ToV5(db)
     }
+    if (currentVersion < 6) {
+      migrateV5ToV6(db)
+    }
   }
 }
 
@@ -308,4 +311,160 @@ function migrateV4ToV5(db: Database.Database): void {
 
   migrate()
   log.info('Migration v4 → v5 completed')
+}
+
+function migrateV5ToV6(db: Database.Database): void {
+  log.info('Running migration v5 → v6: Adding traces/spans tables')
+
+  const migrate = db.transaction(() => {
+    // 1. 创建 traces 表
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS traces (
+        id TEXT PRIMARY KEY,
+        conversation_id TEXT,
+        room_id TEXT,
+        agent_name TEXT,
+        user_id TEXT NOT NULL,
+        workspace_id TEXT,
+        input_text TEXT,
+        output_text TEXT,
+        status TEXT DEFAULT 'running',
+        total_duration_ms INTEGER,
+        total_prompt_tokens INTEGER DEFAULT 0,
+        total_completion_tokens INTEGER DEFAULT 0,
+        created_at INTEGER DEFAULT (unixepoch()),
+        completed_at INTEGER
+      );
+    `)
+
+    // 2. 创建 spans 表
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS spans (
+        id TEXT PRIMARY KEY,
+        trace_id TEXT NOT NULL,
+        parent_span_id TEXT,
+        seq INTEGER DEFAULT 0,
+        agent_name TEXT NOT NULL,
+        span_type TEXT NOT NULL,
+        name TEXT NOT NULL,
+        input TEXT,
+        output TEXT,
+        status TEXT DEFAULT 'running',
+        duration_ms INTEGER,
+        prompt_tokens INTEGER DEFAULT 0,
+        completion_tokens INTEGER DEFAULT 0,
+        metadata TEXT,
+        created_at INTEGER DEFAULT (unixepoch()),
+        completed_at INTEGER,
+        FOREIGN KEY (trace_id) REFERENCES traces(id) ON DELETE CASCADE
+      );
+    `)
+
+    // 3. 创建索引
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_span_trace ON spans(trace_id, seq);`)
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_span_agent ON spans(agent_name, created_at DESC);`)
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_trace_room ON traces(room_id, created_at DESC);`)
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_trace_user ON traces(user_id, created_at DESC);`)
+    db.exec(`CREATE INDEX IF NOT EXISTS idx_trace_workspace ON traces(workspace_id, created_at DESC);`)
+
+    // 4. 从 task_logs 迁移数据：每行生成一个 trace + 一个 agent_run span
+    const taskLogs = db.prepare('SELECT * FROM task_logs').all() as Array<{
+      id: string
+      conversation_id: string
+      user_id: string
+      workspace_id: string | null
+      agent_name: string
+      task_type: string
+      input_summary: string | null
+      output_summary: string | null
+      status: string
+      duration_ms: number | null
+      prompt_tokens: number
+      completion_tokens: number
+      llm_model: string | null
+      parent_task_id: string | null
+      agent_layer: string | null
+      plan_step_id: string | null
+      created_at: string
+      completed_at: string | null
+    }>
+
+    const insertTrace = db.prepare(`
+      INSERT INTO traces (id, conversation_id, agent_name, user_id, workspace_id,
+        input_text, output_text, status, total_duration_ms,
+        total_prompt_tokens, total_completion_tokens, created_at, completed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `)
+
+    const insertSpan = db.prepare(`
+      INSERT INTO spans (id, trace_id, parent_span_id, seq, agent_name, span_type,
+        name, input, output, status, duration_ms,
+        prompt_tokens, completion_tokens, metadata, created_at, completed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `)
+
+    for (const row of taskLogs) {
+      const traceId = randomUUID()
+      const spanId = row.id
+
+      const createdAtTs = Math.floor(new Date(row.created_at).getTime() / 1000)
+      const completedAtTs = row.completed_at
+        ? Math.floor(new Date(row.completed_at).getTime() / 1000)
+        : null
+
+      // 插入 trace
+      insertTrace.run(
+        traceId,
+        row.conversation_id,
+        row.agent_name,
+        row.user_id,
+        row.workspace_id,
+        row.input_summary,
+        row.output_summary,
+        row.status,
+        row.duration_ms,
+        row.prompt_tokens,
+        row.completion_tokens,
+        createdAtTs,
+        completedAtTs
+      )
+
+      // 组装 metadata
+      const metadata = JSON.stringify({
+        task_type: row.task_type,
+        llm_model: row.llm_model,
+        plan_step_id: row.plan_step_id,
+        agent_layer: row.agent_layer
+      })
+
+      // 插入 agent_run span
+      insertSpan.run(
+        spanId,
+        traceId,
+        row.parent_task_id,   // parent_span_id
+        0,                    // seq
+        row.agent_name,
+        'agent_run',
+        row.task_type,
+        row.input_summary,
+        row.output_summary,
+        row.status,
+        row.duration_ms,
+        row.prompt_tokens,
+        row.completion_tokens,
+        metadata,
+        createdAtTs,
+        completedAtTs
+      )
+    }
+
+    // 5. 将旧 task_logs 表重命名为 legacy 表，保留数据备查
+    db.exec(`ALTER TABLE task_logs RENAME TO _legacy_task_logs`)
+
+    // 6. 更新 schema 版本
+    db.prepare('UPDATE schema_version SET version = 6').run()
+  })
+
+  migrate()
+  log.info('Migration v5 → v6 completed')
 }
