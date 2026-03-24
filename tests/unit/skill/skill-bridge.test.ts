@@ -1,13 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { IPC } from '../../../src/shared/ipcChannels'
 
-// Mock Electron's ipcMain before importing the bridge
+// Mock Electron's ipcMain and BrowserWindow before importing the bridge
 const handlers: Record<string, (...args: unknown[]) => unknown> = {}
 vi.mock('electron', () => ({
   ipcMain: {
     handle: vi.fn((channel: string, handler: (...args: unknown[]) => unknown) => {
       handlers[channel] = handler
     }),
+  },
+  BrowserWindow: {
+    getAllWindows: vi.fn(() => []),
   },
 }))
 
@@ -21,181 +24,156 @@ async function invoke(channel: string, ...args: unknown[]): Promise<unknown> {
   return handler({} /* event */, ...args)
 }
 
-describe('registerSkillBridge', () => {
-  const mockSkillA = {
-    name: 'web_search',
-    description: 'Search the web',
-    version: '1.0.0',
-    author: 'test',
-    allowedTools: [],
-    allowedAgents: ['ResearchAgent'],
-    tags: ['search'],
-    content: 'Do searches.',
-    skillDir: '/skills/builtin/web_search',
-    skillFile: '/skills/builtin/web_search/SKILL.md',
-    category: 'builtin' as const,
-    enabled: true,
-  }
-  const mockSkillB = {
-    ...mockSkillA,
-    name: 'translator',
-    description: 'Translate text',
-    enabled: false,
-  }
-
-  let skillLoader: {
-    getAll: ReturnType<typeof vi.fn>
-    setEnabled: ReturnType<typeof vi.fn>
-  }
-  let skillRepo: {
-    listConfigs: ReturnType<typeof vi.fn>
-    setEnabled: ReturnType<typeof vi.fn>
-  }
+describe('registerSkillBridge (新接口)', () => {
+  let skillRepo: any
+  let skillVersionRepo: any
+  let skillProposalRepo: any
+  let skillLoader: any
 
   beforeEach(() => {
-    // Reset handlers between tests
-    for (const key of Object.keys(handlers)) {
-      delete handlers[key]
-    }
+    for (const key of Object.keys(handlers)) delete handlers[key]
 
-    skillLoader = {
-      getAll: vi.fn(() => [mockSkillA, mockSkillB]),
-      setEnabled: vi.fn(),
-    }
     skillRepo = {
-      listConfigs: vi.fn(() => []),
-      setEnabled: vi.fn(),
+      listAll: vi.fn(() => [{ id: '1', name: 'test' }]),
+      getById: vi.fn((id: string) => (id === '1' ? { id: '1', name: 'test', content: 'c', version: 1 } : undefined)),
+      create: vi.fn((data: any) => ({ id: '2', ...data })),
+      updateContent: vi.fn(),
+      update: vi.fn(),
+      deleteById: vi.fn(),
+      toggleActive: vi.fn(),
+      getByNameAndWorkspace: vi.fn(),
+    }
+    skillVersionRepo = {
+      listBySkill: vi.fn(() => []),
+      getVersion: vi.fn((sid: string, v: number) => ({ skill_id: sid, version: v, content: 'old' })),
+    }
+    skillProposalRepo = {
+      listPending: vi.fn(() => []),
+      review: vi.fn(),
+      getById: vi.fn((id: string) => ({ id, skill_id: '1', proposed_content: 'new', change_summary: 'fix' })),
+    }
+    skillLoader = {
+      loadAll: vi.fn(),
+      getAll: vi.fn(() => []),
     }
 
-    registerSkillBridge(skillLoader as any, skillRepo as any)
+    registerSkillBridge({ skillRepo, skillVersionRepo, skillProposalRepo, skillLoader })
   })
-
-  // ── SKILL_LIST ──────────────────────────────────────────────────────────────
 
   describe('SKILL_LIST', () => {
-    it('returns all skills from skillLoader', async () => {
+    it('returns all skills from skillRepo', async () => {
       const result = await invoke(IPC.SKILL_LIST)
-      expect(result).toEqual([mockSkillA, mockSkillB])
-    })
-
-    it('syncs enabled state from DB before returning', async () => {
-      skillRepo.listConfigs.mockReturnValue([
-        { name: 'web_search', enabled: false, workspaceId: null, configJson: null },
-        { name: 'translator', enabled: true, workspaceId: null, configJson: null },
-      ])
-
-      await invoke(IPC.SKILL_LIST)
-
-      expect(skillLoader.setEnabled).toHaveBeenCalledWith('web_search', false)
-      expect(skillLoader.setEnabled).toHaveBeenCalledWith('translator', true)
-    })
-
-    it('calls listConfigs without a workspaceId (global configs)', async () => {
-      await invoke(IPC.SKILL_LIST)
-      expect(skillRepo.listConfigs).toHaveBeenCalledWith()
-    })
-
-    it('returns empty array when no skills are loaded', async () => {
-      skillLoader.getAll.mockReturnValue([])
-      const result = await invoke(IPC.SKILL_LIST)
-      expect(result).toEqual([])
+      expect(skillRepo.listAll).toHaveBeenCalled()
+      expect(result).toEqual([{ id: '1', name: 'test' }])
     })
   })
 
-  // ── SKILL_GET ───────────────────────────────────────────────────────────────
-
   describe('SKILL_GET', () => {
-    it('returns skill by name', async () => {
-      const result = await invoke(IPC.SKILL_GET, 'web_search')
-      expect(result).toEqual(mockSkillA)
+    it('returns skill by id', async () => {
+      const result = await invoke(IPC.SKILL_GET, '1')
+      expect(result).toEqual({ id: '1', name: 'test', content: 'c', version: 1 })
     })
 
-    it('returns null for unknown skill name', async () => {
+    it('returns null for unknown id', async () => {
       const result = await invoke(IPC.SKILL_GET, 'nonexistent')
       expect(result).toBeNull()
     })
-
-    it('returns second skill by name', async () => {
-      const result = await invoke(IPC.SKILL_GET, 'translator')
-      expect(result).toEqual(mockSkillB)
-    })
   })
-
-  // ── SKILL_TOGGLE ────────────────────────────────────────────────────────────
 
   describe('SKILL_TOGGLE', () => {
-    it('persists enabled state via skillRepo and updates skillLoader', async () => {
-      await invoke(IPC.SKILL_TOGGLE, 'web_search', false)
-      expect(skillRepo.setEnabled).toHaveBeenCalledWith('web_search', false, undefined)
-      expect(skillLoader.setEnabled).toHaveBeenCalledWith('web_search', false)
-    })
-
-    it('persists enabled=true', async () => {
-      await invoke(IPC.SKILL_TOGGLE, 'translator', true)
-      expect(skillRepo.setEnabled).toHaveBeenCalledWith('translator', true, undefined)
-      expect(skillLoader.setEnabled).toHaveBeenCalledWith('translator', true)
-    })
-
-    it('passes optional workspaceId to skillRepo', async () => {
-      await invoke(IPC.SKILL_TOGGLE, 'web_search', false, 'ws-123')
-      expect(skillRepo.setEnabled).toHaveBeenCalledWith('web_search', false, 'ws-123')
-      // skillLoader doesn't receive workspaceId
-      expect(skillLoader.setEnabled).toHaveBeenCalledWith('web_search', false)
-    })
-
-    it('returns undefined (no meaningful return value)', async () => {
-      const result = await invoke(IPC.SKILL_TOGGLE, 'web_search', true)
-      expect(result).toBeUndefined()
+    it('calls toggleActive on skillRepo', async () => {
+      await invoke(IPC.SKILL_TOGGLE, '1', false)
+      expect(skillRepo.toggleActive).toHaveBeenCalledWith('1', false)
     })
   })
 
-  // ── SKILL_INSTALL (stub) ────────────────────────────────────────────────────
-
-  describe('SKILL_INSTALL', () => {
-    it('returns success=false with not-implemented error', async () => {
-      const result = await invoke(IPC.SKILL_INSTALL, '/tmp/skill.zip')
-      expect(result).toEqual({ success: false, error: 'Not implemented yet' })
-    })
-
-    it('stub ignores all arguments', async () => {
-      const r1 = await invoke(IPC.SKILL_INSTALL, 'whatever')
-      const r2 = await invoke(IPC.SKILL_INSTALL)
-      expect(r1).toEqual(r2)
+  describe('SKILL_CREATE', () => {
+    it('creates a new skill', async () => {
+      const result = await invoke(IPC.SKILL_CREATE, {
+        name: 'new-skill', displayName: 'New', description: 'd', content: 'c',
+      })
+      expect(skillRepo.create).toHaveBeenCalled()
+      expect((result as any).name).toBe('new-skill')
     })
   })
 
-  // ── SKILL_UNINSTALL (stub) ──────────────────────────────────────────────────
-
-  describe('SKILL_UNINSTALL', () => {
-    it('returns success=false with not-implemented error', async () => {
-      const result = await invoke(IPC.SKILL_UNINSTALL, 'web_search')
-      expect(result).toEqual({ success: false, error: 'Not implemented yet' })
-    })
-
-    it('stub ignores all arguments', async () => {
-      const r1 = await invoke(IPC.SKILL_UNINSTALL, 'any-skill')
-      const r2 = await invoke(IPC.SKILL_UNINSTALL)
-      expect(r1).toEqual(r2)
+  describe('SKILL_DELETE', () => {
+    it('deletes by id', async () => {
+      await invoke(IPC.SKILL_DELETE, '1')
+      expect(skillRepo.deleteById).toHaveBeenCalledWith('1')
     })
   })
 
-  // ── IPC channel name constants ──────────────────────────────────────────────
+  describe('SKILL_VERSIONS', () => {
+    it('returns version list', async () => {
+      await invoke(IPC.SKILL_VERSIONS, '1')
+      expect(skillVersionRepo.listBySkill).toHaveBeenCalledWith('1')
+    })
+  })
+
+  describe('SKILL_ROLLBACK', () => {
+    it('rollbacks to a specific version', async () => {
+      await invoke(IPC.SKILL_ROLLBACK, '1', 2)
+      expect(skillVersionRepo.getVersion).toHaveBeenCalledWith('1', 2)
+      expect(skillRepo.updateContent).toHaveBeenCalledWith('1', 'old', 'Rollback to v2')
+    })
+  })
+
+  describe('SKILL_PROPOSALS', () => {
+    it('returns pending proposals', async () => {
+      await invoke(IPC.SKILL_PROPOSALS)
+      expect(skillProposalRepo.listPending).toHaveBeenCalled()
+    })
+  })
+
+  describe('SKILL_PROPOSAL_REVIEW', () => {
+    it('approves and applies content', async () => {
+      await invoke(IPC.SKILL_PROPOSAL_REVIEW, 'p1', 'approved', 'user-1')
+      expect(skillProposalRepo.review).toHaveBeenCalledWith('p1', 'approved', 'user-1')
+      expect(skillRepo.updateContent).toHaveBeenCalledWith('1', 'new', 'fix')
+    })
+
+    it('rejects without applying', async () => {
+      await invoke(IPC.SKILL_PROPOSAL_REVIEW, 'p1', 'rejected', 'user-1')
+      expect(skillProposalRepo.review).toHaveBeenCalledWith('p1', 'rejected', 'user-1')
+      expect(skillRepo.updateContent).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('SKILL_RELOAD_FILES', () => {
+    it('syncs file skills to database', async () => {
+      skillLoader.getAll.mockReturnValue([
+        { name: 's1', description: 'd', content: 'c', skillFile: '/f', tags: [], allowedTools: [], allowedAgents: [] },
+      ])
+      skillRepo.getByNameAndWorkspace.mockReturnValue(undefined)
+
+      const result = await invoke(IPC.SKILL_RELOAD_FILES) as any
+      expect(skillLoader.loadAll).toHaveBeenCalled()
+      expect(skillRepo.create).toHaveBeenCalled()
+      expect(result.total).toBe(1)
+      expect(result.synced).toBe(1)
+    })
+  })
+
+  describe('deprecated channels not registered', () => {
+    it('SKILL_INSTALL is not registered', () => {
+      expect(handlers[IPC.SKILL_INSTALL]).toBeUndefined()
+    })
+    it('SKILL_UNINSTALL is not registered', () => {
+      expect(handlers[IPC.SKILL_UNINSTALL]).toBeUndefined()
+    })
+  })
 
   describe('IPC channel constants', () => {
-    it('SKILL_LIST is skill:list', () => {
-      expect(IPC.SKILL_LIST).toBe('skill:list')
-    })
-    it('SKILL_GET is skill:get', () => {
-      expect(IPC.SKILL_GET).toBe('skill:get')
-    })
-    it('SKILL_TOGGLE is skill:toggle', () => {
-      expect(IPC.SKILL_TOGGLE).toBe('skill:toggle')
-    })
-    it('SKILL_INSTALL is skill:install', () => {
-      expect(IPC.SKILL_INSTALL).toBe('skill:install')
-    })
-    it('SKILL_UNINSTALL is skill:uninstall', () => {
-      expect(IPC.SKILL_UNINSTALL).toBe('skill:uninstall')
+    it('new channels are correct', () => {
+      expect(IPC.SKILL_CREATE).toBe('skill:create')
+      expect(IPC.SKILL_UPDATE).toBe('skill:update')
+      expect(IPC.SKILL_DELETE).toBe('skill:delete')
+      expect(IPC.SKILL_VERSIONS).toBe('skill:versions')
+      expect(IPC.SKILL_ROLLBACK).toBe('skill:rollback')
+      expect(IPC.SKILL_PROPOSALS).toBe('skill:proposals')
+      expect(IPC.SKILL_PROPOSAL_REVIEW).toBe('skill:proposal:review')
+      expect(IPC.SKILL_RELOAD_FILES).toBe('skill:reload-files')
     })
   })
 })
