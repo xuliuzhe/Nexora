@@ -1,0 +1,13 @@
+{
+  "cheap": {
+    "provider": "openai-compat",
+    "apiKey": "sk-your-key",
+    "baseUrl": "https://api.example.com/v1",
+    "model": "gpt-4o-mini"
+  },
+  "expensive": {
+    "provider": "anthropic",
+    "apiKey": "sk-ant-your-key",
+    "model": "claude-sonnet-4-20250514"
+  }
+}

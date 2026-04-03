@@ -1,0 +1,140 @@
+import { resolve, join } from "node:path";
+import { readFile } from "node:fs/promises";
+import type { LLMClientConfig } from "./engine/api/types.js";
+import { createLLMClient } from "./engine/api/factory.js";
+import { ToolRegistry } from "./engine/tools/registry.js";
+import { bashTool } from "./engine/tools/bash/bashTool.js";
+import { AgentRegistry } from "./agent/registry.js";
+import { loadAgentsFromDirectory } from "./agent/loader.js";
+import { AgentExecutor } from "./services/agentExecutor.js";
+
+// ---------------------------------------------------------------------------
+// Settings types
+// ---------------------------------------------------------------------------
+
+interface LLMSettings {
+  provider: "anthropic" | "openai-compat";
+  apiKey: string;
+  baseUrl?: string;
+  model: string;
+}
+
+interface NexoraSettings {
+  cheap: LLMSettings;
+  expensive: LLMSettings;
+}
+
+// ---------------------------------------------------------------------------
+// Bootstrap result
+// ---------------------------------------------------------------------------
+
+export interface BootstrapResult {
+  agentExecutor: AgentExecutor;
+  agentRegistry: AgentRegistry;
+  toolRegistry: ToolRegistry;
+}
+
+// ---------------------------------------------------------------------------
+// Config loading
+// ---------------------------------------------------------------------------
+
+async function loadSettingsFile(): Promise<NexoraSettings | null> {
+  const paths = [
+    resolve(process.cwd(), ".nexora", "settings.json"),
+    resolve(process.cwd(), ".nexora/settings.json"),
+  ];
+
+  for (const p of paths) {
+    try {
+      const raw = await readFile(p, "utf-8");
+      return JSON.parse(raw) as NexoraSettings;
+    } catch {
+      // file not found or parse error — try next
+    }
+  }
+  return null;
+}
+
+function buildLLMConfig(
+  tier: "cheap" | "expensive",
+  fileSettings: NexoraSettings | null,
+): LLMClientConfig {
+  const prefix = tier === "cheap" ? "NEXORA_CHEAP" : "NEXORA_EXPENSIVE";
+
+  const envProvider = process.env[`${prefix}_PROVIDER`] as
+    | LLMClientConfig["provider"]
+    | undefined;
+  const envApiKey = process.env[`${prefix}_API_KEY`];
+  const envBaseUrl = process.env[`${prefix}_BASE_URL`];
+  const envModel = process.env[`${prefix}_MODEL`];
+
+  // Priority: env vars > settings file
+  const fileTier = fileSettings?.[tier];
+
+  const provider = envProvider ?? fileTier?.provider;
+  const apiKey = envApiKey ?? fileTier?.apiKey;
+  const model = envModel ?? fileTier?.model;
+  const baseUrl = envBaseUrl ?? fileTier?.baseUrl;
+
+  if (!provider) {
+    throw new Error(
+      `缺少 ${tier} LLM 配置: provider。设置环境变量 ${prefix}_PROVIDER 或在 .nexora/settings.json 中配置。`,
+    );
+  }
+  if (!apiKey) {
+    throw new Error(
+      `缺少 ${tier} LLM 配置: apiKey。设置环境变量 ${prefix}_API_KEY 或在 .nexora/settings.json 中配置。`,
+    );
+  }
+  if (!model) {
+    throw new Error(
+      `缺少 ${tier} LLM 配置: model。设置环境变量 ${prefix}_MODEL 或在 .nexora/settings.json 中配置。`,
+    );
+  }
+
+  return { provider, apiKey, model, baseUrl };
+}
+
+// ---------------------------------------------------------------------------
+// Bootstrap
+// ---------------------------------------------------------------------------
+
+export async function bootstrap(): Promise<BootstrapResult> {
+  // 1. Load settings file (optional)
+  const fileSettings = await loadSettingsFile();
+
+  // 2. Create LLM clients
+  const cheapConfig = buildLLMConfig("cheap", fileSettings);
+  const expensiveConfig = buildLLMConfig("expensive", fileSettings);
+
+  const cheapClient = createLLMClient(cheapConfig);
+  const expensiveClient = createLLMClient(expensiveConfig);
+
+  console.log(
+    `[bootstrap] LLM clients 已创建: cheap=${cheapConfig.provider}/${cheapConfig.model}, expensive=${expensiveConfig.provider}/${expensiveConfig.model}`,
+  );
+
+  // 3. Register built-in tools
+  const toolRegistry = new ToolRegistry();
+  toolRegistry.register(bashTool);
+  console.log("[bootstrap] 内置工具已注册: bash");
+
+  // 4. Load agent YAML definitions
+  const agentRegistry = new AgentRegistry();
+  const agentsDir = resolve(process.cwd(), "agents");
+  await loadAgentsFromDirectory(agentsDir, agentRegistry);
+  console.log(
+    `[bootstrap] 已加载 ${agentRegistry.list().length} 个 Agent 定义`,
+  );
+
+  // 5. Create AgentExecutor
+  const agentExecutor = new AgentExecutor({
+    cheapClient,
+    expensiveClient,
+    toolRegistry,
+  });
+
+  console.log("[bootstrap] 初始化完成");
+
+  return { agentExecutor, agentRegistry, toolRegistry };
+}
