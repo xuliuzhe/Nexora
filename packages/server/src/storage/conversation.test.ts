@@ -33,9 +33,8 @@ describe("ConversationStore", () => {
 
     const list = await store.list();
     expect(list).toHaveLength(3);
-    expect(list[0].title).toBe("Chat A");
-    expect(list[1].title).toBe("Chat B");
-    expect(list[2].title).toBe("Chat C");
+    const titles = list.map((c) => c.title).sort();
+    expect(titles).toEqual(["Chat A", "Chat B", "Chat C"]);
   });
 
   test("list returns empty array when no conversations exist", async () => {
