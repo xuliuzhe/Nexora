@@ -1,0 +1,53 @@
+export type MessageRole = "user" | "assistant" | "system" | "tool";
+
+export interface Message {
+  role: MessageRole;
+  content: string;
+  toolCallId?: string;
+  toolCalls?: ToolCall[];
+}
+
+export interface ToolCall {
+  id: string;
+  name: string;
+  input: Record<string, unknown>;
+}
+
+export interface ToolResult {
+  success: boolean;
+  output: string;
+  error?: string;
+}
+
+export interface LLMResponse {
+  content: string;
+  toolCalls?: ToolCall[];
+  usage: { inputTokens: number; outputTokens: number };
+  model: string;
+  finishReason: string;
+}
+
+export type MemoryScope = "global" | "project" | "workflow" | "agent";
+export type MemoryCategory = "preference" | "knowledge" | "experience";
+
+export type ModelTier = "cheap" | "expensive";
+export type AgentMemoryScope = "global" | "project" | "own";
+
+export type WorkflowStepType = "script" | "tool" | "command" | "llm_decision";
+export type WorkflowStepStatus = "pending" | "running" | "success" | "failed" | "skipped";
+export type WorkflowRunStatus = "pending" | "running" | "success" | "failed" | "cancelled";
+
+export interface WSMessage {
+  type:
+    | "llm_chunk"
+    | "tool_start"
+    | "tool_progress"
+    | "tool_result"
+    | "agent_event"
+    | "workflow_step"
+    | "done"
+    | "error";
+  taskId: string;
+  timestamp: number;
+  data: unknown;
+}

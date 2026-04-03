@@ -1,0 +1,10 @@
+#!/bin/bash
+echo "Running pre-commit checks..."
+
+# Format + Lint
+bun run lint || { echo "Lint failed"; exit 1; }
+
+# Type check
+bun run typecheck || { echo "Type check failed"; exit 1; }
+
+echo "Pre-commit checks passed"

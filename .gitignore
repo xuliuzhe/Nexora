@@ -4,3 +4,11 @@ dist/
 *.db
 .env
 coverage/
+
+# v2
+packages/*/dist/
+data/conversations/
+data/traces/
+data/cost/
+.nexora/settings.json
+*.lock.lock
