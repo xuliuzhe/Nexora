@@ -6,15 +6,15 @@
 
 **Architecture:** Bun monorepo（server + web + shared），Hono Web Server + React SPA，参考 CCB 的 QueryEngine/Tool 模式实现自由任务执行引擎，加上 Nexora 独创的工作流引擎和能力沉淀机制。
 
-**Tech Stack:** Bun, Hono, Drizzle ORM, SQLite, React 19, Vite, Arco Design, Zod, lark-cli
+**Tech Stack:** Bun, Hono, React 19, Vite, Arco Design, Zod, lark-cli
 
 **Spec:** `docs/superpowers/specs/2026-04-03-nexora-v2-design.md`
 
 ---
 
-## Chunk 1: 项目脚手架 + 共享类型 + 数据库
+## Chunk 1: 项目脚手架 + 共享类型 + 文件存储层
 
-建立 monorepo 骨架，定义核心类型，创建数据库 schema，确保 `bun run dev` 能启动空服务。
+建立 monorepo 骨架，定义核心类型，实现文件持久化层（JSONL 读写 + 文件锁），确保 `bun run dev` 能启动空服务。
 
 ### Task 1: 初始化 Bun Monorepo
 
@@ -116,13 +116,12 @@ export * from './schemas.js'
   "dependencies": {
     "@nexora/shared": "workspace:*",
     "hono": "^4.7",
-    "drizzle-orm": "^0.38",
     "zod": "^3.24",
-    "@anthropic-ai/sdk": "^0.80"
+    "@anthropic-ai/sdk": "^0.80",
+    "yaml": "^2.8"
   },
   "devDependencies": {
     "@types/bun": "latest",
-    "drizzle-kit": "^0.30",
     "typescript": "^5.9"
   }
 }
@@ -249,7 +248,7 @@ createRoot(document.getElementById('root')!).render(<App />)
 - [ ] **Step 5: 安装依赖并验证启动**
 
 ```bash
-cd packages && bun install
+bun install
 ```
 
 验证 server:
@@ -488,102 +487,70 @@ git commit -m "feat: add shared types and Zod schemas for messages, agents, work
 
 ---
 
-### Task 3: 数据库 Schema + Drizzle ORM
+### Task 3: 文件存储层（JSONL + 文件锁）
+
+参考 Claude Code 的 sessionStorage 模式，实现 JSONL 追加写入和对话存储。
 
 **Files:**
-- Create: `packages/server/src/database/schema.ts`
-- Create: `packages/server/src/database/db.ts`
-- Create: `packages/server/src/database/migrate.ts`
-- Create: `packages/server/drizzle.config.ts`
-- Test: `packages/server/src/database/schema.test.ts`
+- Create: `packages/server/src/storage/jsonl.ts`
+- Create: `packages/server/src/storage/lock.ts`
+- Create: `packages/server/src/storage/conversation.ts`
+- Create: `packages/server/src/storage/paths.ts`
+- Test: `packages/server/src/storage/jsonl.test.ts`
+- Test: `packages/server/src/storage/conversation.test.ts`
 
-- [ ] **Step 1: 写数据库测试**
+- [ ] **Step 1: 写 JSONL 读写测试**
 
-`packages/server/src/database/schema.test.ts`:
+`packages/server/src/storage/jsonl.test.ts`:
 
 ```typescript
-import { describe, it, expect, beforeAll, afterAll } from 'bun:test'
-import { Database } from 'bun:sqlite'
-import { drizzle } from 'drizzle-orm/bun-sqlite'
-import { eq } from 'drizzle-orm'
-import * as schema from './schema.js'
-import { runMigrations } from './migrate.js'
+import { describe, it, expect, beforeEach, afterEach } from 'bun:test'
+import { appendJsonl, readJsonl, readJsonlStream } from './jsonl.js'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 
-let sqlite: Database
-let db: ReturnType<typeof drizzle>
+let tempDir: string
 
-beforeAll(() => {
-  sqlite = new Database(':memory:')
-  db = drizzle(sqlite, { schema })
-  runMigrations(sqlite)
+beforeEach(async () => {
+  tempDir = await mkdtemp(join(tmpdir(), 'nexora-test-'))
 })
 
-afterAll(() => {
-  sqlite.close()
+afterEach(async () => {
+  await rm(tempDir, { recursive: true })
 })
 
-describe('projects table', () => {
-  it('inserts and reads a project', () => {
-    db.insert(schema.projects).values({
-      id: 'proj-1',
-      name: 'nexora',
-      path: '/work/nexora',
-    }).run()
+describe('appendJsonl', () => {
+  it('appends a single object', async () => {
+    const file = join(tempDir, 'test.jsonl')
+    await appendJsonl(file, { msg: 'hello' })
+    const lines = await readJsonl(file)
+    expect(lines).toHaveLength(1)
+    expect(lines[0].msg).toBe('hello')
+  })
 
-    const result = db.select().from(schema.projects).where(eq(schema.projects.id, 'proj-1')).get()
-    expect(result?.name).toBe('nexora')
+  it('appends multiple objects', async () => {
+    const file = join(tempDir, 'test.jsonl')
+    await appendJsonl(file, { id: 1 })
+    await appendJsonl(file, { id: 2 })
+    await appendJsonl(file, { id: 3 })
+    const lines = await readJsonl(file)
+    expect(lines).toHaveLength(3)
+    expect(lines[2].id).toBe(3)
+  })
+
+  it('creates file if not exists', async () => {
+    const file = join(tempDir, 'sub/dir/test.jsonl')
+    await appendJsonl(file, { ok: true })
+    const lines = await readJsonl(file)
+    expect(lines).toHaveLength(1)
   })
 })
 
-describe('memories table', () => {
-  it('inserts and reads a memory', () => {
-    db.insert(schema.memories).values({
-      id: 'mem-1',
-      scope: 'global',
-      category: 'preference',
-      content: '用中文回复',
-      isActive: true,
-    }).run()
-
-    const result = db.select().from(schema.memories).where(eq(schema.memories.id, 'mem-1')).get()
-    expect(result?.content).toBe('用中文回复')
-    expect(result?.isActive).toBe(true)
-  })
-})
-
-describe('conversations and messages', () => {
-  it('inserts a conversation with messages', () => {
-    db.insert(schema.conversations).values({
-      id: 'conv-1',
-      channel: 'web',
-      title: 'Test',
-    }).run()
-
-    db.insert(schema.messages).values({
-      id: 'msg-1',
-      conversationId: 'conv-1',
-      role: 'user',
-      content: 'hello',
-    }).run()
-
-    const msgs = db.select().from(schema.messages).where(eq(schema.messages.conversationId, 'conv-1')).all()
-    expect(msgs).toHaveLength(1)
-    expect(msgs[0].role).toBe('user')
-  })
-})
-
-describe('tools table', () => {
-  it('inserts a dynamic CLI tool', () => {
-    db.insert(schema.tools).values({
-      id: 'tool-1',
-      name: 'docker-ps',
-      description: 'List containers',
-      command: 'docker ps',
-      isActive: true,
-    }).run()
-
-    const result = db.select().from(schema.tools).where(eq(schema.tools.id, 'tool-1')).get()
-    expect(result?.name).toBe('docker-ps')
+describe('readJsonl', () => {
+  it('returns empty array for missing file', async () => {
+    const lines = await readJsonl(join(tempDir, 'nope.jsonl'))
+    expect(lines).toEqual([])
   })
 })
 ```
@@ -591,366 +558,268 @@ describe('tools table', () => {
 - [ ] **Step 2: 运行测试确认失败**
 
 ```bash
-cd packages/server && bun test src/database/schema.test.ts
+cd packages/server && bun test src/storage/jsonl.test.ts
 ```
 
 Expected: FAIL — modules not found.
 
-- [ ] **Step 3: 实现数据库 Schema**
+- [ ] **Step 3: 实现 paths.ts（数据目录解析）**
 
-`packages/server/src/database/schema.ts`:
+`packages/server/src/storage/paths.ts`:
 
 ```typescript
-import { sqliteTable, text, integer, real } from 'drizzle-orm/sqlite-core'
-import { sql } from 'drizzle-orm'
+import { join } from 'node:path'
 
-const timestamp = (name: string) =>
-  text(name).default(sql`(datetime('now'))`)
+const DATA_DIR = process.env.NEXORA_DATA_DIR ?? './data'
 
-// --- Projects ---
-export const projects = sqliteTable('projects', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  path: text('path'),
-  description: text('description'),
-  createdAt: timestamp('created_at'),
-})
-
-// --- Memories ---
-export const memories = sqliteTable('memories', {
-  id: text('id').primaryKey(),
-  scope: text('scope').notNull(), // global | project | workflow | agent
-  scopeId: text('scope_id'),
-  category: text('category').notNull(), // preference | knowledge | experience
-  content: text('content').notNull(),
-  isActive: integer('is_active', { mode: 'boolean' }).default(true),
-  createdAt: timestamp('created_at'),
-  updatedAt: timestamp('updated_at'),
-})
-
-// --- Conversations ---
-export const conversations = sqliteTable('conversations', {
-  id: text('id').primaryKey(),
-  projectId: text('project_id').references(() => projects.id),
-  channel: text('channel').notNull().default('web'), // web | feishu
-  title: text('title'),
-  createdAt: timestamp('created_at'),
-})
-
-// --- Messages ---
-export const messages = sqliteTable('messages', {
-  id: text('id').primaryKey(),
-  conversationId: text('conversation_id').notNull().references(() => conversations.id),
-  role: text('role').notNull(), // user | assistant | system | tool
-  content: text('content').notNull(),
-  contentType: text('content_type').default('text'),
-  toolCallId: text('tool_call_id'),
-  createdAt: timestamp('created_at'),
-})
-
-// --- Workflows ---
-export const workflows = sqliteTable('workflows', {
-  id: text('id').primaryKey(),
-  projectId: text('project_id').references(() => projects.id),
-  name: text('name').notNull(),
-  filePath: text('file_path').notNull(),
-  triggerPatterns: text('trigger_patterns'), // JSON array
-  isActive: integer('is_active', { mode: 'boolean' }).default(true),
-  createdAt: timestamp('created_at'),
-})
-
-// --- Workflow Runs ---
-export const workflowRuns = sqliteTable('workflow_runs', {
-  id: text('id').primaryKey(),
-  workflowId: text('workflow_id').notNull().references(() => workflows.id),
-  status: text('status').notNull().default('pending'), // pending | running | success | failed | cancelled
-  startedAt: timestamp('started_at'),
-  finishedAt: text('finished_at'),
-  totalCost: real('total_cost').default(0),
-  triggerSource: text('trigger_source'), // feishu | web | cron
-})
-
-// --- Workflow Step Runs ---
-export const workflowStepRuns = sqliteTable('workflow_step_runs', {
-  id: text('id').primaryKey(),
-  runId: text('run_id').notNull().references(() => workflowRuns.id),
-  stepName: text('step_name').notNull(),
-  status: text('status').notNull().default('pending'),
-  startedAt: timestamp('started_at'),
-  finishedAt: text('finished_at'),
-  cost: real('cost').default(0),
-  output: text('output'),
-  error: text('error'),
-})
-
-// --- Traces (free tasks) ---
-export const traces = sqliteTable('traces', {
-  id: text('id').primaryKey(),
-  conversationId: text('conversation_id').references(() => conversations.id),
-  agentName: text('agent_name'),
-  status: text('status').notNull().default('running'),
-  startedAt: timestamp('started_at'),
-  finishedAt: text('finished_at'),
-  totalTokens: integer('total_tokens').default(0),
-  totalCost: real('total_cost').default(0),
-})
-
-// --- Spans (trace sub-steps) ---
-export const spans = sqliteTable('spans', {
-  id: text('id').primaryKey(),
-  traceId: text('trace_id').notNull().references(() => traces.id),
-  parentSpanId: text('parent_span_id'),
-  type: text('type').notNull(), // agent_run | tool_call | llm_call
-  agentName: text('agent_name'),
-  toolName: text('tool_name'),
-  startedAt: timestamp('started_at'),
-  finishedAt: text('finished_at'),
-  tokens: integer('tokens').default(0),
-  metadata: text('metadata'), // JSON
-})
-
-// --- Dynamic CLI Tools ---
-export const tools = sqliteTable('tools', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull().unique(),
-  description: text('description'),
-  command: text('command').notNull(),
-  argsSchema: text('args_schema'), // JSON
-  isActive: integer('is_active', { mode: 'boolean' }).default(true),
-  registeredBy: text('registered_by'),
-  createdAt: timestamp('created_at'),
-})
-
-// --- Settle Proposals ---
-export const settleProposals = sqliteTable('settle_proposals', {
-  id: text('id').primaryKey(),
-  type: text('type').notNull(), // workflow | script | memory
-  content: text('content').notNull(), // JSON
-  status: text('status').notNull().default('pending'), // pending | approved | rejected
-  sourceTraceId: text('source_trace_id'),
-  createdAt: timestamp('created_at'),
-})
-
-// --- Cost Records ---
-export const costRecords = sqliteTable('cost_records', {
-  id: text('id').primaryKey(),
-  date: text('date').notNull(),
-  model: text('model').notNull(),
-  provider: text('provider').notNull(),
-  inputTokens: integer('input_tokens').default(0),
-  outputTokens: integer('output_tokens').default(0),
-  cost: real('cost').default(0),
-  sourceType: text('source_type'), // workflow | agent | fixer
-  sourceId: text('source_id'),
-})
+export function getDataDir() { return DATA_DIR }
+export function getConversationsDir() { return join(DATA_DIR, 'conversations') }
+export function getMemoryDir() { return join(DATA_DIR, 'memory') }
+export function getTracesDir() { return join(DATA_DIR, 'traces') }
+export function getCostDir() { return join(DATA_DIR, 'cost') }
+export function getProposalsDir() { return join(DATA_DIR, 'proposals') }
 ```
 
-- [ ] **Step 4: 实现数据库初始化和迁移**
+- [ ] **Step 4: 实现 lock.ts（文件锁）**
 
-`packages/server/src/database/db.ts`:
+`packages/server/src/storage/lock.ts`:
 
 ```typescript
-import { Database } from 'bun:sqlite'
-import { drizzle } from 'drizzle-orm/bun-sqlite'
-import * as schema from './schema.js'
-import { runMigrations } from './migrate.js'
+import { existsSync } from 'node:fs'
+import { writeFile, unlink, mkdir } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 
-let dbInstance: ReturnType<typeof drizzle> | null = null
-let sqliteInstance: Database | null = null
+const STALE_MS = 10_000
+const RETRY_COUNT = 3
+const RETRY_DELAY_MS = 50
 
-export function getDb() {
-  if (!dbInstance) {
-    const dbPath = process.env.NEXORA_DB_PATH ?? './nexora.db'
-    sqliteInstance = new Database(dbPath)
-    sqliteInstance.exec('PRAGMA journal_mode = WAL')
-    sqliteInstance.exec('PRAGMA foreign_keys = ON')
-    runMigrations(sqliteInstance)
-    dbInstance = drizzle(sqliteInstance, { schema })
+export async function withFileLock<T>(filePath: string, fn: () => Promise<T>): Promise<T> {
+  const lockPath = filePath + '.lock'
+  await mkdir(dirname(lockPath), { recursive: true })
+
+  for (let attempt = 0; attempt < RETRY_COUNT; attempt++) {
+    // Check for stale lock
+    if (existsSync(lockPath)) {
+      const stat = Bun.file(lockPath)
+      const mtime = (await stat.exists()) ? new Date(stat.lastModified).getTime() : 0
+      if (Date.now() - mtime > STALE_MS) {
+        await unlink(lockPath).catch(() => {})
+      } else {
+        await Bun.sleep(RETRY_DELAY_MS * (attempt + 1))
+        continue
+      }
+    }
+
+    try {
+      await writeFile(lockPath, String(process.pid), { flag: 'wx' })
+      try {
+        return await fn()
+      } finally {
+        await unlink(lockPath).catch(() => {})
+      }
+    } catch (err: any) {
+      if (err.code === 'EEXIST') {
+        await Bun.sleep(RETRY_DELAY_MS * (attempt + 1))
+        continue
+      }
+      throw err
+    }
   }
-  return dbInstance
-}
 
-export function closeDb() {
-  sqliteInstance?.close()
-  dbInstance = null
-  sqliteInstance = null
+  throw new Error(`Failed to acquire lock on ${filePath} after ${RETRY_COUNT} attempts`)
 }
 ```
 
-`packages/server/src/database/migrate.ts`:
+- [ ] **Step 5: 实现 jsonl.ts（JSONL 读写）**
+
+`packages/server/src/storage/jsonl.ts`:
 
 ```typescript
-import type { Database } from 'bun:sqlite'
+import { appendFile, readFile, mkdir } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import { withFileLock } from './lock.js'
 
-export function runMigrations(db: Database) {
-  db.exec('PRAGMA journal_mode = WAL')
-  db.exec('PRAGMA foreign_keys = ON')
+export async function appendJsonl(filePath: string, data: Record<string, unknown>): Promise<void> {
+  await mkdir(dirname(filePath), { recursive: true })
+  const line = JSON.stringify(data) + '\n'
+  await withFileLock(filePath, () => appendFile(filePath, line, 'utf-8'))
+}
 
-  // Schema v1: initial tables
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS projects (
-      id TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      path TEXT,
-      description TEXT,
-      created_at TEXT DEFAULT (datetime('now'))
-    );
+export async function readJsonl<T = Record<string, unknown>>(filePath: string): Promise<T[]> {
+  try {
+    const content = await readFile(filePath, 'utf-8')
+    return content
+      .split('\n')
+      .filter((line) => line.trim())
+      .map((line) => JSON.parse(line) as T)
+  } catch (err: any) {
+    if (err.code === 'ENOENT') return []
+    throw err
+  }
+}
 
-    CREATE TABLE IF NOT EXISTS memories (
-      id TEXT PRIMARY KEY,
-      scope TEXT NOT NULL,
-      scope_id TEXT,
-      category TEXT NOT NULL,
-      content TEXT NOT NULL,
-      is_active INTEGER DEFAULT 1,
-      created_at TEXT DEFAULT (datetime('now')),
-      updated_at TEXT DEFAULT (datetime('now'))
-    );
-
-    CREATE TABLE IF NOT EXISTS conversations (
-      id TEXT PRIMARY KEY,
-      project_id TEXT REFERENCES projects(id),
-      channel TEXT NOT NULL DEFAULT 'web',
-      title TEXT,
-      created_at TEXT DEFAULT (datetime('now'))
-    );
-
-    CREATE TABLE IF NOT EXISTS messages (
-      id TEXT PRIMARY KEY,
-      conversation_id TEXT NOT NULL REFERENCES conversations(id),
-      role TEXT NOT NULL,
-      content TEXT NOT NULL,
-      content_type TEXT DEFAULT 'text',
-      tool_call_id TEXT,
-      created_at TEXT DEFAULT (datetime('now'))
-    );
-
-    CREATE TABLE IF NOT EXISTS workflows (
-      id TEXT PRIMARY KEY,
-      project_id TEXT REFERENCES projects(id),
-      name TEXT NOT NULL,
-      file_path TEXT NOT NULL,
-      trigger_patterns TEXT,
-      is_active INTEGER DEFAULT 1,
-      created_at TEXT DEFAULT (datetime('now'))
-    );
-
-    CREATE TABLE IF NOT EXISTS workflow_runs (
-      id TEXT PRIMARY KEY,
-      workflow_id TEXT NOT NULL REFERENCES workflows(id),
-      status TEXT NOT NULL DEFAULT 'pending',
-      started_at TEXT DEFAULT (datetime('now')),
-      finished_at TEXT,
-      total_cost REAL DEFAULT 0,
-      trigger_source TEXT
-    );
-
-    CREATE TABLE IF NOT EXISTS workflow_step_runs (
-      id TEXT PRIMARY KEY,
-      run_id TEXT NOT NULL REFERENCES workflow_runs(id),
-      step_name TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'pending',
-      started_at TEXT DEFAULT (datetime('now')),
-      finished_at TEXT,
-      cost REAL DEFAULT 0,
-      output TEXT,
-      error TEXT
-    );
-
-    CREATE TABLE IF NOT EXISTS traces (
-      id TEXT PRIMARY KEY,
-      conversation_id TEXT REFERENCES conversations(id),
-      agent_name TEXT,
-      status TEXT NOT NULL DEFAULT 'running',
-      started_at TEXT DEFAULT (datetime('now')),
-      finished_at TEXT,
-      total_tokens INTEGER DEFAULT 0,
-      total_cost REAL DEFAULT 0
-    );
-
-    CREATE TABLE IF NOT EXISTS spans (
-      id TEXT PRIMARY KEY,
-      trace_id TEXT NOT NULL REFERENCES traces(id),
-      parent_span_id TEXT,
-      type TEXT NOT NULL,
-      agent_name TEXT,
-      tool_name TEXT,
-      started_at TEXT DEFAULT (datetime('now')),
-      finished_at TEXT,
-      tokens INTEGER DEFAULT 0,
-      metadata TEXT
-    );
-
-    CREATE TABLE IF NOT EXISTS tools (
-      id TEXT PRIMARY KEY,
-      name TEXT NOT NULL UNIQUE,
-      description TEXT,
-      command TEXT NOT NULL,
-      args_schema TEXT,
-      is_active INTEGER DEFAULT 1,
-      registered_by TEXT,
-      created_at TEXT DEFAULT (datetime('now'))
-    );
-
-    CREATE TABLE IF NOT EXISTS settle_proposals (
-      id TEXT PRIMARY KEY,
-      type TEXT NOT NULL,
-      content TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'pending',
-      source_trace_id TEXT,
-      created_at TEXT DEFAULT (datetime('now'))
-    );
-
-    CREATE TABLE IF NOT EXISTS cost_records (
-      id TEXT PRIMARY KEY,
-      date TEXT NOT NULL,
-      model TEXT NOT NULL,
-      provider TEXT NOT NULL,
-      input_tokens INTEGER DEFAULT 0,
-      output_tokens INTEGER DEFAULT 0,
-      cost REAL DEFAULT 0,
-      source_type TEXT,
-      source_id TEXT
-    );
-  `)
-
-  // FTS5 for memory search
-  db.exec(`
-    CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(
-      content,
-      content='memories',
-      content_rowid='rowid'
-    );
-
-    CREATE TRIGGER IF NOT EXISTS memories_ai AFTER INSERT ON memories BEGIN
-      INSERT INTO memories_fts(rowid, content) VALUES (new.rowid, new.content);
-    END;
-
-    CREATE TRIGGER IF NOT EXISTS memories_ad AFTER DELETE ON memories BEGIN
-      INSERT INTO memories_fts(memories_fts, rowid, content) VALUES('delete', old.rowid, old.content);
-    END;
-
-    CREATE TRIGGER IF NOT EXISTS memories_au AFTER UPDATE ON memories BEGIN
-      INSERT INTO memories_fts(memories_fts, rowid, content) VALUES('delete', old.rowid, old.content);
-      INSERT INTO memories_fts(rowid, content) VALUES (new.rowid, new.content);
-    END;
-  `)
+export async function readJsonlHead<T = Record<string, unknown>>(filePath: string): Promise<T | null> {
+  try {
+    const content = await readFile(filePath, 'utf-8')
+    const firstLine = content.split('\n')[0]?.trim()
+    return firstLine ? (JSON.parse(firstLine) as T) : null
+  } catch {
+    return null
+  }
 }
 ```
 
-- [ ] **Step 5: 运行测试确认通过**
+- [ ] **Step 6: 运行 JSONL 测试确认通过**
 
 ```bash
-cd packages/server && bun test src/database/schema.test.ts
+cd packages/server && bun test src/storage/jsonl.test.ts
 ```
 
 Expected: ALL PASS.
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 7: 写对话存储测试**
+
+`packages/server/src/storage/conversation.test.ts`:
+
+```typescript
+import { describe, it, expect, beforeEach, afterEach } from 'bun:test'
+import { ConversationStore } from './conversation.js'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+
+let tempDir: string
+let store: ConversationStore
+
+beforeEach(async () => {
+  tempDir = await mkdtemp(join(tmpdir(), 'nexora-conv-'))
+  store = new ConversationStore(tempDir)
+})
+
+afterEach(async () => {
+  await rm(tempDir, { recursive: true })
+})
+
+describe('ConversationStore', () => {
+  it('creates a conversation and lists it', async () => {
+    const conv = await store.create('Test Chat')
+    const list = await store.list()
+    expect(list).toHaveLength(1)
+    expect(list[0].title).toBe('Test Chat')
+    expect(list[0].id).toBe(conv.id)
+  })
+
+  it('appends and reads messages', async () => {
+    const conv = await store.create('Chat')
+    await store.appendMessage(conv.id, { role: 'user', content: 'hello' })
+    await store.appendMessage(conv.id, { role: 'assistant', content: 'hi there' })
+
+    const messages = await store.getMessages(conv.id)
+    expect(messages).toHaveLength(2)
+    expect(messages[0].role).toBe('user')
+    expect(messages[1].content).toBe('hi there')
+  })
+
+  it('returns empty messages for new conversation', async () => {
+    const conv = await store.create('Empty')
+    const messages = await store.getMessages(conv.id)
+    expect(messages).toEqual([])
+  })
+})
+```
+
+- [ ] **Step 8: 实现 ConversationStore**
+
+`packages/server/src/storage/conversation.ts`:
+
+```typescript
+import { readdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import { appendJsonl, readJsonl, readJsonlHead } from './jsonl.js'
+
+interface ConversationMeta {
+  _meta: true
+  id: string
+  title: string
+  channel: string
+  project?: string
+  createdAt: string
+}
+
+interface StoredMessage {
+  role: string
+  content: string
+  toolCallId?: string
+  toolCalls?: Array<{ id: string; name: string; input: Record<string, unknown> }>
+  timestamp: string
+}
+
+export class ConversationStore {
+  constructor(private dir: string) {}
+
+  async create(title?: string, project?: string, channel = 'web') {
+    const id = crypto.randomUUID()
+    const meta: ConversationMeta = {
+      _meta: true,
+      id,
+      title: title ?? 'New Chat',
+      channel,
+      project,
+      createdAt: new Date().toISOString(),
+    }
+    const filePath = join(this.dir, `${id}.jsonl`)
+    await appendJsonl(filePath, meta as any)
+    return meta
+  }
+
+  async list(): Promise<ConversationMeta[]> {
+    let files: string[]
+    try {
+      files = (await readdir(this.dir)).filter((f) => f.endsWith('.jsonl'))
+    } catch {
+      return []
+    }
+
+    const metas: ConversationMeta[] = []
+    for (const file of files) {
+      const head = await readJsonlHead<ConversationMeta>(join(this.dir, file))
+      if (head?._meta) metas.push(head)
+    }
+
+    return metas.sort((a, b) =>
+      new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    )
+  }
+
+  async appendMessage(conversationId: string, msg: Omit<StoredMessage, 'timestamp'>) {
+    const filePath = join(this.dir, `${conversationId}.jsonl`)
+    const stored: StoredMessage = { ...msg, timestamp: new Date().toISOString() }
+    await appendJsonl(filePath, stored as any)
+    return stored
+  }
+
+  async getMessages(conversationId: string): Promise<StoredMessage[]> {
+    const filePath = join(this.dir, `${conversationId}.jsonl`)
+    const lines = await readJsonl<any>(filePath)
+    // Filter out _meta line
+    return lines.filter((l) => !l._meta)
+  }
+}
+```
+
+- [ ] **Step 9: 运行对话存储测试确认通过**
 
 ```bash
-git add packages/server/src/database/ packages/server/package.json
-git commit -m "feat: add database schema with Drizzle ORM, SQLite, FTS5 memory search"
+cd packages/server && bun test src/storage/conversation.test.ts
+```
+
+Expected: ALL PASS.
+
+- [ ] **Step 10: Commit**
+
+```bash
+git add packages/server/src/storage/
+git commit -m "feat: add file-based storage layer (JSONL, file lock, conversation store)"
 ```
 
 ---
@@ -1876,13 +1745,7 @@ export async function loadAgentsFromDir(dir: string, registry: AgentRegistry): P
 }
 ```
 
-- [ ] **Step 5: 安装 yaml 依赖**
-
-```bash
-cd packages/server && bun add yaml
-```
-
-- [ ] **Step 6: 创建 Agent YAML 定义**
+- [ ] **Step 5: 创建 Agent YAML 定义**
 
 `agents/router.yaml`:
 
@@ -1924,7 +1787,7 @@ systemPrompt: |
   用中文回复。
 ```
 
-- [ ] **Step 7: 运行测试确认通过**
+- [ ] **Step 6: 运行测试确认通过**
 
 ```bash
 cd packages/server && bun test src/agent/registry.test.ts
@@ -1932,7 +1795,7 @@ cd packages/server && bun test src/agent/registry.test.ts
 
 Expected: ALL PASS.
 
-- [ ] **Step 8: Commit**
+- [ ] **Step 7: Commit**
 
 ```bash
 git add packages/server/src/agent/ agents/
@@ -1991,51 +1854,30 @@ cd packages/server && bun test src/routes/chat.test.ts
 `packages/server/src/services/chatService.ts`:
 
 ```typescript
-import { getDb } from '../database/db.js'
-import { conversations, messages } from '../database/schema.js'
-import { eq, desc } from 'drizzle-orm'
-
-function genId() {
-  return crypto.randomUUID()
-}
+import { ConversationStore } from '../storage/conversation.js'
+import { getConversationsDir } from '../storage/paths.js'
 
 export class ChatService {
-  listConversations() {
-    const db = getDb()
-    return db.select().from(conversations).orderBy(desc(conversations.createdAt)).all()
+  private store: ConversationStore
+
+  constructor(conversationsDir?: string) {
+    this.store = new ConversationStore(conversationsDir ?? getConversationsDir())
   }
 
-  createConversation(title?: string, projectId?: string) {
-    const db = getDb()
-    const id = genId()
-    db.insert(conversations).values({
-      id,
-      title: title ?? 'New Chat',
-      channel: 'web',
-      projectId,
-    }).run()
-    return db.select().from(conversations).where(eq(conversations.id, id)).get()!
+  listConversations() {
+    return this.store.list()
+  }
+
+  createConversation(title?: string, project?: string) {
+    return this.store.create(title, project)
   }
 
   getMessages(conversationId: string) {
-    const db = getDb()
-    return db.select().from(messages)
-      .where(eq(messages.conversationId, conversationId))
-      .orderBy(messages.createdAt)
-      .all()
+    return this.store.getMessages(conversationId)
   }
 
-  addMessage(conversationId: string, role: string, content: string, toolCallId?: string) {
-    const db = getDb()
-    const id = genId()
-    db.insert(messages).values({
-      id,
-      conversationId,
-      role,
-      content,
-      toolCallId,
-    }).run()
-    return db.select().from(messages).where(eq(messages.id, id)).get()!
+  async addMessage(conversationId: string, role: string, content: string, toolCallId?: string) {
+    return this.store.appendMessage(conversationId, { role, content, toolCallId })
   }
 }
 ```
