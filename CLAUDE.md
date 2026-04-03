@@ -8,275 +8,116 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**Nexora (灵枢) v2** is a personal AI workstation web service driven by Feishu chat, with a capability crystallization mechanism. Built with Bun + Hono + React 19.
+**Nexora (灵枢) v2** — 个人 AI 工作站 Web 服务。通过飞书对话驱动，具备能力沉淀机制（贵模型解决新问题 → 沉淀为工作流/脚本 → 便宜模型复用）。
 
-- **Design spec**: `docs/superpowers/specs/2026-04-03-nexora-v2-design.md`
-- **Implementation plan**: `docs/superpowers/plans/2026-04-03-nexora-v2-implementation.md`
+Bun monorepo，三个包：`packages/server`（Hono）、`packages/web`（React 19 + Vite）、`packages/shared`（Zod schemas）。
 
-> Note: `src/` contains legacy v1 Electron code (not actively developed). `claude-code-main/` contains CCB reference source. All v2 code lives in `packages/`.
+纯文件存储，无数据库。JSONL 存对话/追踪/成本，Markdown 存记忆，YAML 存 Agent/工作流/工具定义。
 
-## v2 Development Commands
+## Development Commands
 
-### Development
-- `bun run dev` - Start server with hot reload
-- `bun run dev:web` - Start frontend dev server
+```bash
+bun run dev          # 启动后端（Hono，端口 3000，--watch 热重载）
+bun run dev:web      # 启动前端（Vite，端口 5173，proxy → 3000）
+bun run test         # 运行所有测试（bun test）
+bun run typecheck    # TypeScript 严格检查（三个 tsconfig）
+bun run lint         # Biome lint + format 检查
+bun run lint:fix     # 自动修复
+bun run check        # 完整质量门禁：lint + typecheck + test
+```
 
-### Quality
-- `bun run lint` - Run Biome lint + format check
-- `bun run lint:fix` - Auto-fix lint + format issues
-- `bun run typecheck` - Type check all packages
-- `bun run test` - Run all tests
-- `bun run check` - Full quality gate (lint + typecheck + test)
+运行单个测试：
+```bash
+cd packages/server && bun test src/engine/query/queryEngine.test.ts
+```
 
-### Building
-- `bun run build` - Build all packages
-
-## v2 Architecture
-
-### Monorepo Structure
-- `packages/server/` - Hono web server (engine, agents, storage, routes)
-- `packages/web/` - React SPA (Arco Design)
-- `packages/shared/` - Shared types and Zod schemas
-
-### Key Concepts
-- **Two execution paths**: Workflow engine (deterministic) + QueryEngine (LLM-driven free tasks)
-- **Agent = QueryEngine + tools + memory** (data-driven YAML config, no inheritance)
-- **Agent dispatch via AgentTool** (agents call agents like tools)
-- **File-based storage**: JSONL (conversations, traces, cost), Markdown (memory), YAML (config)
-- **Three-tier cost model**: Script execution ($0) → Cheap model ($low) → Expensive model ($high)
-
-## Coding Standards
-
-### Hard Limits (enforced by Biome)
-- **File size**: max 300 lines (split if larger)
-- **Function size**: max 50 lines (extract if larger)
-- **Cognitive complexity**: max 15 (refactor nested logic)
-- **Function parameters**: max 4 (use options object for more)
-
-### Design Principles
-- **Single Responsibility**: One file does one thing. `jsonl.ts` handles JSONL I/O, nothing else.
-- **Open/Closed**: New tools via `buildTool()` registration, new agents via YAML. Engine code doesn't change.
-- **Dependency Inversion**: QueryEngine takes `LLMClient` interface, not a concrete provider. ChatService takes `ConversationStore`, not a storage implementation.
-- **Composition over Inheritance**: Agent = QueryEngine + tools + memory (composition). No BaseAgent → SubAgent chains.
-- **YAGNI**: Don't build abstractions for hypothetical future needs. If it's not needed now, don't write it.
-
-### File Organization
-- Files that change together should live together (split by responsibility, not by technical layer)
-- Prefer smaller, focused files over large ones
-- Follow existing patterns in the codebase
-
-### Testing
-- TDD: Write failing test → Implement → Verify pass → Commit
-- Tests use temp directories (`mkdtemp`) for file isolation
-- Each test file is independent, no shared state
-
-### Testing
-- `npm run pretest` - Rebuild better-sqlite3 for testing environment
-- `npm run test` - Run all tests once
-- `npm run test:watch` - Run tests in watch mode
-- `vitest run <path>` - Run a specific test file (e.g., `vitest run tests/unit/agent/director-agent.test.ts`)
-
-### Type Checking
-- `npm run typecheck` - Type check both Node and Web TypeScript configurations
+LLM 配置：`.nexora/settings.json`（从 `.nexora/settings.json.example` 复制）。环境变量 `NEXORA_CHEAP_*` / `NEXORA_EXPENSIVE_*` 优先级更高。未配置时服务自动降级为 echo 模式。
 
 ## Architecture
 
-### Three-Process Electron Architecture
+### 双执行路径
 
-1. **Main Process** (`src/main/`) - Node.js backend with database, LLM clients, worker pool, and IPC bridges
-2. **Preload** (`src/preload.ts`) - Context-isolated IPC bridge between main and renderer
-3. **Renderer Process** (`src/renderer/`) - React UI with routing, hooks, and Arco Design components
+所有用户消息进入 Router Agent，分两条路径执行：
 
-### Core Systems
+1. **QueryEngine（自由任务）**：LLM 驱动的工具循环。LLM 决定调什么工具 → 执行 → 结果回 LLM → 循环直到完成或达到 `maxToolRounds`（默认 20）。
+2. **WorkflowExecutor（流程任务）**：确定性步骤序列（script/command/tool），按 YAML 定义执行。支持并发步骤（`concurrent: true`）和超时（`"120s"`/`"5m"`）。出错时可升级给 LLM 修复。
 
-#### 1. Agent System (`src/main/agent/`) - Three-Tier Hierarchy
-The system uses a hierarchical agent architecture with three levels:
+### Agent = QueryEngine + 工具集 + 记忆
 
-- **DirectorAgent** (顶层): User-facing entry point, routes high-level requests to appropriate managers
-  - Uses intent classification to determine which manager should handle the task
-  - Manages the overall workflow and coordinates between managers
+Agent 通过 `agents/*.yaml` 数据驱动定义，没有继承体系。核心字段：`name`、`model`（cheap/expensive）、`tools`（名称数组）、`memoryScope`（global/project/own）、`autoUpgrade`。
 
-- **ManagerAgent** (中层): Domain-specific coordinators that delegate to worker agents
-  - **ResearchManager**: Research and information gathering (ResearchAgent, SummaryAgent)
-  - **DevManager**: Software development tasks (CodingAgent, FileAgent, TestAgent)
-  - **ContentManager**: Content creation and design (DesignAgent)
-  - **DataManager**: Data processing and visualization (ETLAgent, VizAgent)
+AgentExecutor 负责执行：选模型 → 解析工具 → 加载记忆上下文 → 调 QueryEngine。`autoUpgrade=true` 时，cheap 模型失败（包含 "I cannot" 等关键词 / 工具连续失败 3 次 / token 耗尽无输出）自动升级到 expensive 模型重试。
 
-- **WorkerAgent** (底层): Specialized executors for specific tasks
-  - Each worker has a focused domain and specific tool access
-  - Workers communicate via AgentBus event system
+### Agent 间调用
 
-**Key Components**:
-- **AgentBus**: Event-driven communication bus connecting all agents in the hierarchy
-- **WorkerPool**: Multi-threaded execution of agent tasks in isolated worker threads
-  - Workers run in `src/main/worker/AgentWorkerEntry.ts` (built as standalone CJS bundle)
-  - Communication via WorkerProtocol (WorkerInbound/WorkerOutbound messages)
-  - Tool requests sent to main thread for execution
+Agent 通过 **AgentTool** 调用其他 Agent，和调用 BashTool 一样——是 QueryEngine 工具循环的一部分。支持嵌套，`maxDepth` 限制递归深度（默认 5）。
 
-#### 2. Database Layer (`src/main/database/`)
-- **SQLite** via better-sqlite3 with migrations support (current schema: v8)
-- **Schema Tables**:
-  - Core: users, workspaces, user_channels
-  - Agents: agents, agent_skills (v7+: replaces agent_configs)
-  - Chat: chat_rooms, chat_messages, conversations, messages
-  - Memory: memories (with FTS5), agent_memories
-  - Skills: skills, skill_versions, skill_update_proposals
-  - Logging: traces, spans (v6+: replaces task_logs)
-- **Repositories**: Type-safe data access patterns in `repositories/` directory
-- **FTS5 Search**: Full-text search on memories with triggers for auto-sync
-- **Legacy Tables**: `_legacy_task_logs`, `_legacy_agent_configs`, `_legacy_skill_configs` (kept for reference)
+### 文件存储层
 
-#### 3. LLM Integration (`src/main/llm/`)
-- **Dual Client Architecture**:
-  - Router client (cheap model for intent classification and routing)
-  - Executor client (strong model for actual task execution)
-- **ClaudeClient**: Anthropic API integration with streaming support
-- **RotatingClient**: Auto-fallback across multiple API keys
-- **CostTracker**: Token usage and cost tracking per user/workspace
+所有持久化通过 `packages/server/src/storage/` 完成：
+- `jsonl.ts`：`appendJsonl()`（带文件锁）+ `readJsonl()`
+- `conversation.ts`：`ConversationStore` — 每个对话一个 `.jsonl` 文件，第一行 `_meta`，后续行为消息
+- `paths.ts`：`getConversationsDir()` 等，读取 `NEXORA_DATA_DIR` 环境变量（默认 `./data`）。**注意**：路径函数是懒求值的（每次调用读 env），不是模块加载时缓存
 
-#### 4. Memory System (`src/main/memory/`)
-- **LongTermMemory**: Persistent memories stored in database with categories (summary, preference, knowledge, experience)
-- **ShortTermMemory**: In-memory conversation context
-- **AgentMemory**: Agent-specific memory store for cross-session knowledge
-- **MemoryRetriever**: Combines short-term, long-term, and agent memory with relevance scoring
-- **MemorySummarizer**: Extracts and summarizes important information from conversations
-- **MemoryExtractor**: Extracts structured facts from conversations
-- **MemoryUpdateQueue**: Asynchronous batch processing of memory updates
+### 三级记忆
 
-#### 5. Skill System (`src/main/skill/`)
-- **SkillLoader**: Loads skills from filesystem and database
-- **SkillRepository**: Manages skill CRUD operations with versioning support
-- **Skill Features**:
-  - Version history tracking via skill_versions table
-  - Update proposals for collaborative skill improvement (skill_update_proposals)
-  - Agent-skill bindings via agent_skills junction table
-  - File-based and database-based skill sources
-  - ProposeSkillUpdateTool for agents to suggest skill improvements
+`data/memory/` 下的 Markdown 文件，按作用域隔离（global/project/workflow）。每个作用域有 `MEMORY.md` 索引文件（始终注入 LLM 上下文，限 200 行）。记忆搜索是两阶段：扫描 frontmatter → LLM 选择相关文件。
 
-#### 6. Channel System (`src/main/channel/`)
-- **ChannelManager**: Multi-channel messaging support (currently Feishu/Lark)
-- **SessionManager**: Manages user sessions across channels and workspaces
-- **Plugins**: Extensible channel plugins in `plugins/` directory
+### Bootstrap 初始化
 
-#### 7. Tool System (`src/main/tool/`)
-- **ToolRegistry**: Central registry for tools available to agents
-- **Builtin Tools**: RunCommandTool, FileOperationTool, HttpRequestTool, ProposeSkillUpdateTool
-- Tools can be restricted per agent via allowed_tools configuration
+`packages/server/src/bootstrap.ts` 是系统启动入口：加载配置 → 创建 LLM 客户端（cheap + expensive）→ 注册工具 → 加载 Agent YAML → 创建 AgentExecutor → 注册 AgentTool/WorkflowTool → 创建 CostTracker。
 
-#### 8. Logging System (`src/main/log/`)
-- **TraceLogger**: Hierarchical trace/span logging system (replaces old TaskLogger)
-- **Traces**: Top-level execution records linked to conversations or chat rooms
-- **Spans**: Nested execution steps with types (agent_run, tool_call, llm_call)
-- Stores timing, token usage, and execution metadata for debugging and cost analysis
+**路径解析**：bootstrap 用 `findDir()` 向上搜索父目录来找 `agents/`、`workflows/`、`.nexora/`，因为 `bun run --filter` 从子包目录执行。
 
-#### 9. IPC Bridge (`src/main/bridge/`)
-- Type-safe IPC communication between main and renderer
-- Bridges registered in `registerAllBridges()` for database access, agent control, cost tracking
-- Event emitters for real-time updates (tool progress, notifications, trace updates)
-- Bridge modules: agentBridge, chatBridge, skillBridge, traceBridge, etc.
+### Route 工厂模式
 
-#### 10. Chat Service (`src/main/chat/`)
-- **ChatService**: Direct UI chat interface bypassing channels
-- **ChatEventEmitter**: Streams agent responses to renderer in real-time
-- Supports agent selection per chat room
+路由用工厂函数 `createChatRoutes(deps?)` 支持依赖注入。有 deps 时用真实 LLM，无 deps 时降级为 echo（用于测试）。index.ts 中 `start()` 函数在 bootstrap 成功后创建带真实依赖的路由替换默认 echo 路由。
 
-### Frontend Architecture (`src/renderer/`)
+## Coding Standards
 
-- **React 19** with react-router for navigation
-- **Arco Design** component library
-- **UnoCSS** for utility-first styling
-- **SWR** for data fetching and caching
-- **Custom hooks** (`hooks/`) for IPC communication, chat state, theme management
-- **Pages**: Dashboard, ChatRoom, Settings, AgentConfig, AgentDetail, Memory, TaskLogs (now Traces)
+### Hard Limits（Biome 强制）
 
-## Key Configuration
+- 文件 ≤ 300 行，函数 ≤ 50 行，认知复杂度 ≤ 15，参数 ≤ 4 个
+- `biome.json`：lineWidth 100，indentWidth 2，space 缩进
 
-### Environment Variables
-All configuration is loaded in `src/main/index.ts`:
-- `NEXORA_DB_PATH` - Database file path (default: userData/nexora.db)
-- `NEXORA_ROUTER_PROVIDER` - Router LLM provider (default: codeplan)
-- `NEXORA_ROUTER_API_KEYS` - Comma-separated API keys for router
-- `NEXORA_ROUTER_BASE_URL` - Router API base URL
-- `NEXORA_ROUTER_MODEL` - Router model name
-- `NEXORA_EXECUTOR_PROVIDER` - Executor LLM provider (default: claude)
-- `NEXORA_EXECUTOR_API_KEYS` - Comma-separated API keys for executor
-- `NEXORA_EXECUTOR_BASE_URL` - Executor API base URL (default: https://api.anthropic.com)
-- `NEXORA_EXECUTOR_MODEL` - Executor model (default: claude-3-5-sonnet-20241022)
-- `NEXORA_FEISHU_*` - Feishu/Lark channel configuration
-- `NEXORA_WORKER_POOL_SIZE` - Number of worker threads (default: 3)
+### Design Principles
 
-### Build Configuration
-- `electron.vite.config.ts`: Main build config with custom `buildWorkerEntryPlugin` for worker bundle
-  - Separates AgentWorkerEntry into standalone CJS bundle at `out/main/lib/AgentWorkerEntry.js`
-  - Uses esbuild for worker compilation to ensure zero dependency on main bundle
-- `tsconfig.json` / `tsconfig.node.json` / `tsconfig.web.json`: TypeScript configs for different environments
-- `vitest.config.ts`: Test configuration with path aliases (@main, @shared)
+- **单一职责**：`jsonl.ts` 只管 JSONL 读写，不混业务逻辑
+- **开闭原则**：新工具用 `buildTool()` 注册，新 Agent 写 YAML，不改引擎代码
+- **依赖反转**：QueryEngine 接收 `LLMClient` 接口，不绑定具体 Provider
+- **组合优于继承**：Agent = QueryEngine + tools + memory，无 BaseAgent 继承链
+- **YAGNI**：不为假设需求建抽象
 
-## Important Implementation Notes
+### 添加新工具
 
-### 1. Native Dependency Management
-better-sqlite3 requires native compilation. **Always rebuild after npm install or before testing**:
-- Development: `npm run dev:rebuild`
-- Testing: `npm run pretest` (auto-runs before test)
+1. 在 `packages/server/src/engine/tools/<name>/` 创建 `<name>Tool.ts`
+2. 用 `buildTool({ name, description, inputSchema, call, ... })` 定义
+3. 写测试 `<name>Tool.test.ts`（用 `mkdtemp` 临时目录隔离文件操作）
+4. 在 `bootstrap.ts` 中 `toolRegistry.register(tool)`
 
-### 2. Agent Hierarchy and Registration
-- **Three-tier system**: Director → Manager → Worker
-- New managers must be registered in `bootstrap.ts` directorFactory
-- New workers must be registered under their parent manager
-- Each manager defines domain-specific workers (e.g., DevManager manages CodingAgent, FileAgent, TestAgent)
-- Call `director.registerHierarchy()` after all managers/workers are registered
-- Call `director.refreshClassifier()` to update intent classification
+### 添加新 Agent
 
-### 3. Worker Pool Isolation
-- AgentWorkerEntry is bundled separately as standalone CJS to ensure zero dependency on main bundle
-- Tool execution happens in main thread, not workers
-- Workers communicate via WorkerProtocol messages (WorkerInbound/WorkerOutbound)
-- WorkerPool handles thread lifecycle and message routing
+创建 `agents/<name>.yaml`，包含 name/description/model/tools/memoryScope/systemPrompt。重启服务自动加载。
 
-### 4. Database Schema Evolution
-- Current schema version: **v8** (as of migrations.ts)
-- Migration history tracked in schema_version table
-- **Add new migrations sequentially** in `migrations.ts`: migrateV8ToV9, etc.
-- Legacy tables prefixed with `_legacy_` are kept for reference, not actively used
-- Key schema changes:
-  - v5: Added skills system
-  - v6: Added traces/spans system (replaced task_logs)
-  - v7: Added agents table (replaced agent_configs)
-  - v8: Added agent_name to chat_rooms
+### 测试
 
-### 5. Workspace Isolation
-All data (conversations, memories, agent configs, skills) is scoped to workspaces for multi-tenant support. Always include workspaceId when querying user-specific data.
+- TDD：先写失败测试 → 实现 → 确认通过 → 提交
+- 文件操作测试用 `mkdtemp` 临时目录，`afterAll` 清理
+- 每个测试文件独立，不共享全局状态
+- Mock LLM 客户端测试 QueryEngine/AgentExecutor，不需要真实 API
 
-### 6. IPC Type Safety
-- IPC channels defined in `src/shared/ipcChannels.ts`
-- When adding new IPC methods:
-  1. Add constant to IPC object in ipcChannels.ts
-  2. Implement handler in appropriate bridge file (e.g., agentBridge.ts)
-  3. Register bridge in `registerAllBridges()` or specific register function
-  4. Update preload.ts to expose the channel
-- Event channels (EVENT_*) are one-way: main → renderer
+### 关键类型
 
-### 7. Agent Configuration and Skills
-- Agents are now stored in `agents` table (not agent_configs)
-- Agent properties: role (director/manager/executor), allowed_tools, execution mode, llm overrides
-- Skills can be bound to agents via agent_skills junction table
-- Skills support versioning and collaborative update proposals
+```typescript
+// 消息（shared/src/types.ts）
+interface Message { role: "user"|"assistant"|"system"|"tool"; content: string; toolCallId?: string; toolCalls?: ToolCall[] }
 
-### 8. Trace-Based Logging
-- Use TraceLogger instead of deprecated AgentLogger/TaskLogger
-- Traces represent top-level executions (linked to conversations or chat rooms)
-- Spans represent nested steps within a trace (agent runs, tool calls, LLM calls)
-- Automatically tracks timing, tokens, and metadata
-- Access via traceBridge IPC: TRACE_LIST, TRACE_GET, SPAN_DETAIL
+// 工具结果（engine/tools/types.ts）
+interface ToolResult { success: boolean; output: string; error?: string }
 
-### 9. Streaming Responses
-- Chat responses stream via `IPC.CHAT_EVENT` channel
-- Use ChatEventEmitter for emitting updates from main process
-- Agent activity events stream via `IPC.EVENT_AGENT_ACTIVITY`
-- Tool progress events stream via `IPC.EVENT_TOOL_PROGRESS`
+// Agent 配置（shared/src/schemas.ts → AgentConfigSchema）
+interface AgentConfig { name; description; model: "cheap"|"expensive"; autoUpgrade; tools: string[]; memoryScope: "global"|"project"|"own"; systemPrompt; maxToolRounds; maxDepth }
 
-### 10. Tool Registry and Restrictions
-- Tools must implement the Tool interface
-- Register tools in ToolRegistry before making them available
-- Tools can be restricted per agent via `allowed_tools` array in agent configuration
-- ProposeSkillUpdateTool allows agents to suggest improvements to existing skills
+// 查询结果（engine/query/types.ts）
+interface QueryResult { content: string; messages: Message[]; toolResults: ToolResult[]; usage: { inputTokens; outputTokens } }
+```
