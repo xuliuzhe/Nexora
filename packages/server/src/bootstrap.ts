@@ -12,6 +12,7 @@ import { AgentRegistry } from "./agent/registry.js";
 import { loadAgentsFromDirectory } from "./agent/loader.js";
 import { AgentExecutor } from "./services/agentExecutor.js";
 import { createAgentTool } from "./engine/tools/agentTool/agentTool.js";
+import { createLarkTools } from "./lark/tools.js";
 
 // ---------------------------------------------------------------------------
 // Settings types
@@ -24,9 +25,14 @@ interface LLMSettings {
   model: string;
 }
 
+interface LarkSettings {
+  enabled: boolean;
+}
+
 interface NexoraSettings {
   cheap: LLMSettings;
   expensive: LLMSettings;
+  lark?: LarkSettings;
 }
 
 // ---------------------------------------------------------------------------
@@ -129,6 +135,17 @@ export async function bootstrap(): Promise<BootstrapResult> {
   console.log(
     "[bootstrap] 内置工具已注册: bash, file_read, file_write, grep, glob",
   );
+
+  // 3.1 如果配置了飞书，注册 lark 工具
+  if (fileSettings?.lark?.enabled) {
+    const larkTools = createLarkTools();
+    for (const tool of larkTools) {
+      toolRegistry.register(tool);
+    }
+    console.log(
+      `[bootstrap] 飞书工具已注册: ${larkTools.map((t) => t.name).join(", ")}`,
+    );
+  }
 
   // 4. Load agent YAML definitions
   const agentRegistry = new AgentRegistry();
