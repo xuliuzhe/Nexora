@@ -16,7 +16,8 @@ describe("loadAgentsFromDirectory", () => {
 
     expect(registry.has("router")).toBe(true);
     expect(registry.has("code-assistant")).toBe(true);
-    expect(registry.list()).toHaveLength(2);
+    expect(registry.has("workflow-manager")).toBe(true);
+    expect(registry.list()).toHaveLength(3);
 
     const router = registry.get("router")!;
     expect(router.model).toBe("cheap");
@@ -28,6 +29,12 @@ describe("loadAgentsFromDirectory", () => {
     expect(codeAssistant.autoUpgrade).toBe(true);
     expect(codeAssistant.memoryScope).toBe("project");
     expect(codeAssistant.tools).toContain("BashTool");
+
+    const workflowManager = registry.get("workflow-manager")!;
+    expect(workflowManager.autoUpgrade).toBe(true);
+    expect(workflowManager.memoryScope).toBe("project");
+    expect(workflowManager.tools).toContain("FileWriteTool");
+    expect(workflowManager.tools).toContain("GlobTool");
   });
 
   it("should warn but not throw when directory does not exist", async () => {

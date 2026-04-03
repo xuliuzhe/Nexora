@@ -24,13 +24,6 @@
     }
   },
   "files": {
-    "ignore": [
-      "node_modules",
-      "dist",
-      "claude-code-main",
-      "src",
-      "data",
-      "out"
-    ]
+    "ignore": ["node_modules", "dist", "claude-code-main", "src", "data", "out"]
   }
 }
