@@ -14,6 +14,7 @@ const createConversationSchema = z.object({
 const sendMessageSchema = z.object({
   content: z.string().min(1),
   agent: z.string().optional(),
+  project: z.string().optional(),
 });
 
 /**
@@ -67,7 +68,7 @@ export function createChatRoutes(deps?: ChatRouteDeps) {
       zValidator("json", sendMessageSchema),
       async (c) => {
         const id = c.req.param("id");
-        const { content, agent: agentName } = c.req.valid("json");
+        const { content, agent: agentName, project } = c.req.valid("json");
 
         // Save user message
         await chatService.addMessage(id, "user", content);
@@ -102,6 +103,7 @@ export function createChatRoutes(deps?: ChatRouteDeps) {
           const result = await deps.agentExecutor.execute(
             agentConfig,
             messages,
+            { project: project ?? undefined },
           );
 
           // Save assistant reply

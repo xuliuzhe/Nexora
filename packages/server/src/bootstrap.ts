@@ -13,6 +13,11 @@ import { loadAgentsFromDirectory } from "./agent/loader.js";
 import { AgentExecutor } from "./services/agentExecutor.js";
 import { createAgentTool } from "./engine/tools/agentTool/agentTool.js";
 import { createLarkTools } from "./lark/tools.js";
+import { getMemoryDir } from "./storage/paths.js";
+import { loadWorkflowsFromDir } from "./workflow/parser.js";
+import { WorkflowExecutor } from "./workflow/executor.js";
+import { createWorkflowTool } from "./engine/tools/workflowTool/workflowTool.js";
+import { CostTracker } from "./cost/tracker.js";
 
 // ---------------------------------------------------------------------------
 // Settings types
@@ -43,6 +48,7 @@ export interface BootstrapResult {
   agentExecutor: AgentExecutor;
   agentRegistry: AgentRegistry;
   toolRegistry: ToolRegistry;
+  costTracker: CostTracker;
 }
 
 // ---------------------------------------------------------------------------
@@ -156,10 +162,12 @@ export async function bootstrap(): Promise<BootstrapResult> {
   );
 
   // 5. Create AgentExecutor
+  const memoryDir = getMemoryDir();
   const agentExecutor = new AgentExecutor({
     cheapClient,
     expensiveClient,
     toolRegistry,
+    memoryDir,
   });
 
   // 6. Register AgentTool (allows agents to invoke sub-agents)
