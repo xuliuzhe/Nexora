@@ -9,6 +9,8 @@ const navItems = [
   { to: "/chat", label: "Chat", icon: "\u{1F4AC}" },
   { to: "/workflows", label: "Flows", icon: "\u{1F504}" },
   { to: "/traces", label: "Traces", icon: "\u{1F4CA}" },
+  { to: "/proposals", label: "Proposals", icon: "\u{1F4CB}" },
+  { to: "/cost", label: "Cost", icon: "\u{1F4B0}" },
   { to: "/settings", label: "Settings", icon: "\u2699\uFE0F" },
 ];
 
