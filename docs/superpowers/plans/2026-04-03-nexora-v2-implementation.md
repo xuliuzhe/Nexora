@@ -30,7 +30,10 @@
 - Create: `packages/shared/package.json`
 - Create: `packages/shared/tsconfig.json`
 - Create: `packages/shared/src/index.ts`
+- Create: `biome.json`
+- Create: `.githooks/pre-commit`
 - Modify: `package.json` (root)
+- Modify: `.gitignore`
 
 - [ ] **Step 1: 清理旧代码目录结构**
 
@@ -48,9 +51,88 @@
     "dev:web": "bun run --filter web dev",
     "build": "bun run --filter '*' build",
     "test": "bun run --filter '*' test",
-    "typecheck": "bun run --filter '*' typecheck"
+    "typecheck": "bun run --filter '*' typecheck",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "format": "biome format --write .",
+    "check": "bun run lint && bun run typecheck && bun run test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^1.9"
   }
 }
+```
+
+更新 `.gitignore`（追加 v2 相关条目）：
+
+```
+# v2
+packages/*/dist/
+data/conversations/
+data/traces/
+data/cost/
+.nexora/settings.json
+*.lock.lock
+```
+
+- [ ] **Step 1.5: 配置 Biome + Git hooks**
+
+`biome.json`:
+
+```json
+{
+  "$schema": "https://biomejs.dev/schemas/1.9.0/schema.json",
+  "organizeImports": { "enabled": true },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "recommended": true,
+      "suspicious": {
+        "noExplicitAny": "warn"
+      },
+      "complexity": {
+        "noForEach": "off"
+      }
+    }
+  },
+  "files": {
+    "ignore": [
+      "node_modules",
+      "dist",
+      "claude-code-main",
+      "src",
+      "data"
+    ]
+  }
+}
+```
+
+`.githooks/pre-commit`:
+
+```bash
+#!/bin/bash
+echo "Running pre-commit checks..."
+
+# Format + Lint
+bun run lint || { echo "Lint failed"; exit 1; }
+
+# Type check
+bun run typecheck || { echo "Type check failed"; exit 1; }
+
+echo "Pre-commit checks passed"
+```
+
+激活 Git hooks：
+
+```bash
+git config core.hooksPath .githooks
+chmod +x .githooks/pre-commit
 ```
 
 - [ ] **Step 2: 创建 shared 包**
