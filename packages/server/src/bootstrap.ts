@@ -1,5 +1,6 @@
 import { resolve, join } from "node:path";
 import { readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import type { LLMClientConfig } from "./engine/api/types.js";
 import { createLLMClient } from "./engine/api/factory.js";
 import { ToolRegistry } from "./engine/tools/registry.js";
@@ -60,7 +61,8 @@ export interface BootstrapResult {
 async function loadSettingsFile(): Promise<NexoraSettings | null> {
   const paths = [
     resolve(process.cwd(), ".nexora", "settings.json"),
-    resolve(process.cwd(), ".nexora/settings.json"),
+    resolve(process.cwd(), "..", "..", ".nexora", "settings.json"), // monorepo root
+    resolve(process.cwd(), "..", ".nexora", "settings.json"),
   ];
 
   for (const p of paths) {
@@ -72,6 +74,19 @@ async function loadSettingsFile(): Promise<NexoraSettings | null> {
     }
   }
   return null;
+}
+
+/** Find a directory by checking cwd, then parent dirs (for monorepo subpackage). */
+function findDir(name: string): string {
+  const candidates = [
+    resolve(process.cwd(), name),
+    resolve(process.cwd(), "..", "..", name),
+    resolve(process.cwd(), "..", name),
+  ];
+  for (const p of candidates) {
+    if (existsSync(p)) return p;
+  }
+  return candidates[0]; // fallback to cwd-relative
 }
 
 function buildLLMConfig(
@@ -159,7 +174,7 @@ export async function bootstrap(): Promise<BootstrapResult> {
 
   // 4. Load agent YAML definitions
   const agentRegistry = new AgentRegistry();
-  const agentsDir = resolve(process.cwd(), "agents");
+  const agentsDir = findDir("agents");
   await loadAgentsFromDirectory(agentsDir, agentRegistry);
   console.log(
     `[bootstrap] 已加载 ${agentRegistry.list().length} 个 Agent 定义`,
@@ -180,7 +195,7 @@ export async function bootstrap(): Promise<BootstrapResult> {
   console.log("[bootstrap] AgentTool 已注册");
 
   // 7. Load workflows and register WorkflowTool
-  const workflowsDir = resolve(process.cwd(), "workflows");
+  const workflowsDir = findDir("workflows");
   let workflows: Awaited<ReturnType<typeof loadWorkflowsFromDir>> = [];
   try {
     workflows = await loadWorkflowsFromDir(workflowsDir);
