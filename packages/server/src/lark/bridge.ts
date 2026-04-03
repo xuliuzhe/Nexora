@@ -99,7 +99,7 @@ export class LarkBridge {
 
       // 6. 提取 assistant 回复
       const assistantText =
-        result.response ?? result.messages?.at(-1)?.content ?? "";
+        result.content ?? result.messages?.at(-1)?.content ?? "";
       const replyContent =
         typeof assistantText === "string"
           ? assistantText

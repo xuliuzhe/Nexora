@@ -115,7 +115,7 @@ export class LarkListener {
     if (!proc.stdout) return;
 
     try {
-      const reader = proc.stdout.getReader();
+      const reader = (proc.stdout as ReadableStream<Uint8Array>).getReader();
       const decoder = new TextDecoder();
       let buffer = "";
 

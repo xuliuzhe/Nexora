@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import type { LLMResponse, Message, AgentConfig } from "@nexora/shared";
 import type { LLMClient } from "../engine/api/types.js";
 import { ToolRegistry } from "../engine/tools/registry.js";
-import { AgentExecutor } from "./agentExecutor.js";
+import { AgentExecutor, shouldUpgrade } from "./agentExecutor.js";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -419,5 +419,301 @@ describe("AgentExecutor", () => {
     expect(capturedSystemPrompt).toBe("Just the prompt.");
 
     await rm(memoryDir, { recursive: true, force: true });
+  });
+
+  // -------------------------------------------------------------------------
+  // shouldUpgrade unit tests
+  // -------------------------------------------------------------------------
+
+  describe("shouldUpgrade", () => {
+    test("returns true when content contains failure keywords", () => {
+      const cases = [
+        "I cannot complete this task",
+        "I'm unable to process your request",
+        "I am unable to help with that",
+        "抱歉，无法完成该任务",
+        "这个任务超出能力范围",
+      ];
+      for (const content of cases) {
+        expect(
+          shouldUpgrade({
+            content,
+            messages: [],
+            toolResults: [],
+            usage: { inputTokens: 100, outputTokens: 50 },
+          }),
+        ).toBe(true);
+      }
+    });
+
+    test("returns true when 3 consecutive tool failures", () => {
+      expect(
+        shouldUpgrade({
+          content: "Let me try again",
+          messages: [],
+          toolResults: [
+            { success: true, output: "ok" },
+            { success: false, output: "", error: "err1" },
+            { success: false, output: "", error: "err2" },
+            { success: false, output: "", error: "err3" },
+          ],
+          usage: { inputTokens: 100, outputTokens: 50 },
+        }),
+      ).toBe(true);
+    });
+
+    test("returns false when tool failures are not consecutive", () => {
+      expect(
+        shouldUpgrade({
+          content: "Working on it",
+          messages: [],
+          toolResults: [
+            { success: false, output: "", error: "err1" },
+            { success: false, output: "", error: "err2" },
+            { success: true, output: "ok" },
+            { success: false, output: "", error: "err3" },
+          ],
+          usage: { inputTokens: 100, outputTokens: 50 },
+        }),
+      ).toBe(false);
+    });
+
+    test("returns true when high output tokens but empty content", () => {
+      expect(
+        shouldUpgrade({
+          content: "",
+          messages: [],
+          toolResults: [],
+          usage: { inputTokens: 100, outputTokens: 5000 },
+        }),
+      ).toBe(true);
+    });
+
+    test("returns false for successful result", () => {
+      expect(
+        shouldUpgrade({
+          content: "Here is your answer!",
+          messages: [],
+          toolResults: [{ success: true, output: "done" }],
+          usage: { inputTokens: 100, outputTokens: 50 },
+        }),
+      ).toBe(false);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // autoUpgrade integration tests
+  // -------------------------------------------------------------------------
+
+  describe("autoUpgrade", () => {
+    test("autoUpgrade=false does not upgrade even on failure", async () => {
+      const cheapClient = createMockClient("cheap", [
+        {
+          content: "I cannot complete this task",
+          usage: { inputTokens: 10, outputTokens: 20 },
+          model: "cheap-model",
+          finishReason: "end_turn",
+        },
+      ]);
+      const expensiveClient = createMockClient("expensive", [
+        {
+          content: "Done with expensive!",
+          usage: { inputTokens: 30, outputTokens: 25 },
+          model: "expensive-model",
+          finishReason: "end_turn",
+        },
+      ]);
+
+      const memoryDir = await makeTmpMemoryDir();
+      const toolRegistry = new ToolRegistry();
+      const executor = new AgentExecutor({
+        cheapClient,
+        expensiveClient,
+        toolRegistry,
+        memoryDir,
+      });
+
+      const agentConfig = makeAgentConfig({
+        model: "cheap",
+        autoUpgrade: false,
+      });
+      const result = await executor.execute(agentConfig, [
+        { role: "user", content: "Do something complex" },
+      ]);
+
+      expect(result.content).toBe("I cannot complete this task");
+      expect(cheapClient.callCount).toBe(1);
+      expect(expensiveClient.callCount).toBe(0);
+
+      await rm(memoryDir, { recursive: true, force: true });
+    });
+
+    test("autoUpgrade=true + cheap succeeds → no upgrade", async () => {
+      const cheapClient = createMockClient("cheap", [
+        {
+          content: "Here is your answer!",
+          usage: { inputTokens: 10, outputTokens: 20 },
+          model: "cheap-model",
+          finishReason: "end_turn",
+        },
+      ]);
+      const expensiveClient = createMockClient("expensive", [
+        {
+          content: "Done with expensive!",
+          usage: { inputTokens: 30, outputTokens: 25 },
+          model: "expensive-model",
+          finishReason: "end_turn",
+        },
+      ]);
+
+      const memoryDir = await makeTmpMemoryDir();
+      const toolRegistry = new ToolRegistry();
+      const executor = new AgentExecutor({
+        cheapClient,
+        expensiveClient,
+        toolRegistry,
+        memoryDir,
+      });
+
+      const agentConfig = makeAgentConfig({
+        model: "cheap",
+        autoUpgrade: true,
+      });
+      const result = await executor.execute(agentConfig, [
+        { role: "user", content: "Simple question" },
+      ]);
+
+      expect(result.content).toBe("Here is your answer!");
+      expect(cheapClient.callCount).toBe(1);
+      expect(expensiveClient.callCount).toBe(0);
+
+      await rm(memoryDir, { recursive: true, force: true });
+    });
+
+    test('autoUpgrade=true + cheap replies "I cannot" → upgrades to expensive', async () => {
+      const cheapClient = createMockClient("cheap", [
+        {
+          content: "I cannot handle this request",
+          usage: { inputTokens: 10, outputTokens: 20 },
+          model: "cheap-model",
+          finishReason: "end_turn",
+        },
+      ]);
+      const expensiveClient = createMockClient("expensive", [
+        {
+          content: "Successfully handled by expensive model!",
+          usage: { inputTokens: 30, outputTokens: 25 },
+          model: "expensive-model",
+          finishReason: "end_turn",
+        },
+      ]);
+
+      const memoryDir = await makeTmpMemoryDir();
+      const toolRegistry = new ToolRegistry();
+      const executor = new AgentExecutor({
+        cheapClient,
+        expensiveClient,
+        toolRegistry,
+        memoryDir,
+      });
+
+      const agentConfig = makeAgentConfig({
+        model: "cheap",
+        autoUpgrade: true,
+      });
+      const result = await executor.execute(agentConfig, [
+        { role: "user", content: "Complex question" },
+      ]);
+
+      expect(result.content).toBe("Successfully handled by expensive model!");
+      expect(cheapClient.callCount).toBe(1);
+      expect(expensiveClient.callCount).toBe(1);
+
+      await rm(memoryDir, { recursive: true, force: true });
+    });
+
+    test("autoUpgrade=true + consecutive tool failures → upgrades to expensive", async () => {
+      // cheap 模型尝试用工具但连续 3 次失败
+      const cheapClient: LLMClient & { callCount: number } = {
+        provider: "mock-cheap",
+        model: "mock-cheap-model",
+        callCount: 0,
+        async chat(): Promise<LLMResponse> {
+          cheapClient.callCount++;
+          if (cheapClient.callCount === 1) {
+            return {
+              content: "",
+              toolCalls: [
+                { id: "tc1", name: "nonexistent-tool", input: {} },
+              ],
+              usage: { inputTokens: 10, outputTokens: 20 },
+              model: "cheap-model",
+              finishReason: "tool_use",
+            };
+          }
+          if (cheapClient.callCount === 2) {
+            return {
+              content: "",
+              toolCalls: [
+                { id: "tc2", name: "nonexistent-tool", input: {} },
+              ],
+              usage: { inputTokens: 10, outputTokens: 20 },
+              model: "cheap-model",
+              finishReason: "tool_use",
+            };
+          }
+          if (cheapClient.callCount === 3) {
+            return {
+              content: "",
+              toolCalls: [
+                { id: "tc3", name: "nonexistent-tool", input: {} },
+              ],
+              usage: { inputTokens: 10, outputTokens: 20 },
+              model: "cheap-model",
+              finishReason: "tool_use",
+            };
+          }
+          // 第 4 次调用返回最终结果
+          return {
+            content: "Gave up after failures",
+            usage: { inputTokens: 10, outputTokens: 20 },
+            model: "cheap-model",
+            finishReason: "end_turn",
+          };
+        },
+      };
+
+      const expensiveClient = createMockClient("expensive", [
+        {
+          content: "Expensive model succeeded!",
+          usage: { inputTokens: 30, outputTokens: 25 },
+          model: "expensive-model",
+          finishReason: "end_turn",
+        },
+      ]);
+
+      const memoryDir = await makeTmpMemoryDir();
+      const toolRegistry = new ToolRegistry();
+      const executor = new AgentExecutor({
+        cheapClient,
+        expensiveClient,
+        toolRegistry,
+        memoryDir,
+      });
+
+      const agentConfig = makeAgentConfig({
+        model: "cheap",
+        autoUpgrade: true,
+      });
+      const result = await executor.execute(agentConfig, [
+        { role: "user", content: "Use some tools" },
+      ]);
+
+      // cheap 模型的 toolResults 有 3 个连续失败（unknown tool），应升级
+      expect(result.content).toBe("Expensive model succeeded!");
+      expect(expensiveClient.callCount).toBe(1);
+
+      await rm(memoryDir, { recursive: true, force: true });
+    });
   });
 });

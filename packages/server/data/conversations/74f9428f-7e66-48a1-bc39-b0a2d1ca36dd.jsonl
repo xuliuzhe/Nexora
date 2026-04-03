@@ -1,0 +1,3 @@
+{"_meta":true,"id":"74f9428f-7e66-48a1-bc39-b0a2d1ca36dd","title":"Test Chat","channel":"web","createdAt":"2026-04-03T04:21:11.956Z"}
+{"role":"user","content":"Hello"}
+{"role":"assistant","content":"[Echo] Hello"}

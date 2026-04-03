@@ -46,11 +46,12 @@ Do NOT include any other text or explanation.`;
 
   // 解析 LLM 响应
   try {
+    const rawContent: unknown = response.content;
     const text =
-      typeof response.content === "string"
-        ? response.content
-        : Array.isArray(response.content)
-          ? response.content
+      typeof rawContent === "string"
+        ? rawContent
+        : Array.isArray(rawContent)
+          ? (rawContent as any[])
               .filter((b: any) => b.type === "text")
               .map((b: any) => b.text)
               .join("")

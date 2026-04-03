@@ -7,10 +7,7 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "outDir": "dist",
-    "rootDir": "src",
-    "paths": {
-      "@nexora/shared": ["../shared/src"]
-    }
+    "rootDir": "src"
   },
   "include": ["src"]
 }

@@ -8,6 +8,8 @@ import { fileReadTool } from "./engine/tools/fileRead/fileReadTool.js";
 import { fileWriteTool } from "./engine/tools/fileWrite/fileWriteTool.js";
 import { grepTool } from "./engine/tools/grep/grepTool.js";
 import { globTool } from "./engine/tools/glob/globTool.js";
+import { fileEditTool } from "./engine/tools/fileEdit/fileEditTool.js";
+import { webFetchTool } from "./engine/tools/webFetch/webFetchTool.js";
 import { AgentRegistry } from "./agent/registry.js";
 import { loadAgentsFromDirectory } from "./agent/loader.js";
 import { AgentExecutor } from "./services/agentExecutor.js";
@@ -138,8 +140,10 @@ export async function bootstrap(): Promise<BootstrapResult> {
   toolRegistry.register(fileWriteTool);
   toolRegistry.register(grepTool);
   toolRegistry.register(globTool);
+  toolRegistry.register(fileEditTool);
+  toolRegistry.register(webFetchTool);
   console.log(
-    "[bootstrap] 内置工具已注册: bash, file_read, file_write, grep, glob",
+    "[bootstrap] 内置工具已注册: bash, file_read, file_write, grep, glob, file_edit, web_fetch",
   );
 
   // 3.1 如果配置了飞书，注册 lark 工具
