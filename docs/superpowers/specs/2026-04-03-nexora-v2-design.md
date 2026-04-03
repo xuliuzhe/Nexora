@@ -14,6 +14,7 @@
 | 放弃 WorkerPool 多线程 | 主线程异步执行 | 序列化开销 > 并行收益，工具执行本身就回主线程 |
 | 放弃 AgentBus 事件总线 | AgentTool 直接调用 + 轻量事件通知 | Agent 间主要是调用-返回模式；保留轻量 EventEmitter 用于监控和通知 |
 | 运行时选择 Bun | Bun | CCB 原生 Bun，性能更好，内置 SQLite 支持 |
+| 放弃数据库 | 纯文件持久化 | 参考 Claude Code：JSONL 对话、Markdown 记忆、YAML 配置。零依赖、人可读、Git 友好 |
 
 > **注意**：v2 是**完整重写**，不是增量迁移。放弃 Electron 桌面架构，改为 Hono Web Server + React SPA 前端。
 
@@ -363,11 +364,12 @@ WorkflowFixer 修复 "nexora-deploy" Step 3 失败：
 
 ### 6.3 记忆存储
 
-- **全局记忆**：数据库，手动管理（增删改查）
-- **项目记忆**：数据库，LLM 自动提取 + 人工审核
-- **工作流/Agent 记忆**：数据库，与工作流/Agent 绑定
-- **会话上下文**：内存，会话结束后由 LLM 提取关键信息存入项目/全局记忆
-- **全文检索**：SQLite FTS5，支持关键词搜索记忆
+- **全局记忆**：`data/memory/global/` 下的 Markdown 文件，手动管理
+- **项目记忆**：`data/memory/projects/<name>/` 下的 Markdown 文件，LLM 自动提取 + 人工审核
+- **工作流/Agent 记忆**：`data/memory/workflows/<name>/` 下的 Markdown 文件
+- **会话上下文**：内存中保持，会话结束后由 LLM 提取关键信息写入记忆文件
+- **搜索**：两阶段搜索（扫描 frontmatter → LLM 选择相关文件），替代 FTS5
+- **索引**：每个作用域有 MEMORY.md 索引文件，始终注入 LLM 上下文（限 200 行）
 
 ### 6.4 记忆生命周期
 
@@ -530,9 +532,9 @@ Trace #127: "部署 nexora 到测试服"
 ┌──────────────────────────────────────────────┐
 │  基础设施层                                    │
 │                                                │
-│  SQLite + Drizzle ORM                          │
+│  纯文件持久化（JSONL/Markdown/YAML）            │
 │  lark-cli（飞书 CLI 工具）                      │
-│  文件系统（工作流/脚本存储）                    │
+│  文件系统（工作流/脚本/记忆/对话全部文件存储）   │
 └──────────────────────────────────────────────┘
 ```
 
@@ -543,7 +545,7 @@ Trace #127: "部署 nexora 到测试服"
 | 运行时 | Bun（首选）/ Node.js（兼容） | CCB 原生 Bun，性能好 |
 | Web 框架 | Hono | 轻量、类型安全、Bun/Node 双支持 |
 | 实时通信 | WebSocket | 流式 LLM 响应 + 工作流进度 |
-| 数据库 | SQLite + Drizzle ORM | 零配置、类型安全 |
+| 数据持久化 | 纯文件（JSONL/Markdown/YAML） | 参考 Claude Code，零依赖、人可读、Git 友好 |
 | 前端构建 | Vite | 快速，生态成熟 |
 | 前端 UI | Arco Design + React 19 | Nexora 已有积累 |
 | 前端类型共享 | Hono RPC | 前后端零手动同步 |
@@ -575,9 +577,9 @@ nexora/
 │   │   │   │   └── settler.ts   #   沉淀提议器
 │   │   │   │
 │   │   │   ├── memory/          # 记忆系统
-│   │   │   │   ├── store.ts     #   存储层（SQLite）
-│   │   │   │   ├── retriever.ts #   检索层（FTS5）
-│   │   │   │   ├── extractor.ts #   自动提取
+│   │   │   │   ├── scan.ts      #   扫描 frontmatter
+│   │   │   │   ├── search.ts    #   两阶段 LLM 搜索
+│   │   │   │   ├── writer.ts    #   写入记忆文件
 │   │   │   │   └── scopes.ts    #   作用域管理
 │   │   │   │
 │   │   │   ├── trace/           # 执行追踪
@@ -597,9 +599,12 @@ nexora/
 │   │   │   │   ├── cost.ts      #   成本报表
 │   │   │   │   └── ws.ts        #   WebSocket
 │   │   │   │
-│   │   │   ├── database/        # 数据库
-│   │   │   │   ├── schema.ts    #   Drizzle Schema
-│   │   │   │   └── migrate.ts   #   迁移
+│   │   │   ├── storage/         # 文件持久化层
+│   │   │   │   ├── jsonl.ts     #   JSONL 读写（追加/流式读取）
+│   │   │   │   ├── conversation.ts # 对话存储
+│   │   │   │   ├── trace.ts     #   追踪日志存储
+│   │   │   │   ├── cost.ts      #   成本记录存储
+│   │   │   │   └── lock.ts      #   文件锁（并发安全）
 │   │   │   │
 │   │   │   └── index.ts         # 服务入口
 │   │   │
@@ -638,6 +643,20 @@ nexora/
 │   ├── code-assistant.yaml
 │   └── tool-manager.yaml
 │
+├── tools/                       # 动态 CLI 工具定义
+│   └── docker.yaml
+│
+├── data/                        # 运行时数据（纯文件持久化）
+│   ├── conversations/           #   JSONL 对话记录
+│   ├── memory/                  #   Markdown 记忆文件
+│   │   ├── MEMORY.md           #   全局索引（始终注入 LLM）
+│   │   ├── global/             #   全局记忆
+│   │   ├── projects/           #   项目记忆（按项目隔离）
+│   │   └── workflows/          #   工作流记忆（按工作流隔离）
+│   ├── traces/                  #   JSONL 执行追踪
+│   ├── cost/                    #   JSONL 成本记录（按月）
+│   └── proposals/               #   YAML 沉淀提议
+│
 ├── docker-compose.yml
 ├── Dockerfile
 └── package.json
@@ -645,70 +664,224 @@ nexora/
 
 ---
 
-## 九、数据库设计
+## 九、文件存储设计
 
-全新 Schema v1，使用 Drizzle ORM。
+不使用数据库，参考 Claude Code 的纯文件持久化模式。所有数据以 JSONL/Markdown/YAML 文件存储，人可读、可 Git 管理、零外部依赖。
 
-### 核心表
+### 9.1 存储格式
+
+| 格式 | 用途 | 特点 |
+|------|------|------|
+| JSONL | 对话历史、执行追踪、成本记录 | 追加写入，无需重写整文件，流式读取 |
+| Markdown + YAML frontmatter | 记忆文件 | 人可读可编辑，LLM 可直接处理 |
+| YAML | Agent/工具/工作流定义、沉淀提议 | 结构化配置，易编辑 |
+| JSON | 全局设置 | 标准配置格式 |
+
+### 9.2 对话存储（JSONL）
+
+每个对话一个文件，每行一条消息，追加写入：
 
 ```
-projects           — 项目定义
-  id, name, path, description, created_at
-
-memories           — 记忆存储
-  id, scope (global/project/workflow/agent),
-  scope_id, category, content, is_active,
-  created_at, updated_at
-
-memories_fts       — FTS5 全文索引
-
-conversations      — 对话（合并原 conversations + chat_rooms）
-  id, project_id, channel (feishu/web),
-  title, created_at
-
-messages           — 消息
-  id, conversation_id, role (user/assistant/system/tool),
-  content, content_type, tool_call_id, created_at
-
-workflows          — 工作流元数据
-  id, project_id, name, file_path,
-  trigger_patterns, is_active, created_at
-
-workflow_runs      — 工作流执行记录
-  id, workflow_id, status, started_at,
-  finished_at, total_cost, trigger_source
-
-workflow_step_runs — 步骤执行记录
-  id, run_id, step_name, status,
-  started_at, finished_at, cost,
-  output, error
-
-traces             — 自由任务执行追踪
-  id, conversation_id, agent_name,
-  status, started_at, finished_at,
-  total_tokens, total_cost
-
-spans              — 追踪子步骤
-  id, trace_id, parent_span_id, type,
-  agent_name, tool_name, started_at,
-  finished_at, tokens, metadata
-
-tools              — 动态注册的 CLI 工具
-  id, name, description, command,
-  args_schema, is_active, registered_by,
-  created_at
-
-settle_proposals   — 沉淀提议
-  id, type (workflow/script/memory),
-  content, status (pending/approved/rejected),
-  source_trace_id, created_at
-
-cost_records       — 成本记录
-  id, date, model, provider,
-  input_tokens, output_tokens, cost,
-  source_type (workflow/agent/fixer),
-  source_id
+data/conversations/<conversation-id>.jsonl
 ```
+
+消息格式：
+```jsonl
+{"role":"user","content":"帮我部署 nexora","timestamp":"2026-04-03T14:30:00Z","project":"nexora"}
+{"role":"assistant","content":"好的，我来检查环境...","timestamp":"2026-04-03T14:30:02Z","toolCalls":[{"id":"call-1","name":"BashTool","input":{"command":"node -v"}}]}
+{"role":"tool","content":"v20.11.0","toolCallId":"call-1","timestamp":"2026-04-03T14:30:03Z"}
+{"role":"assistant","content":"Node 版本 OK，开始部署...","timestamp":"2026-04-03T14:30:04Z"}
+```
+
+对话元数据（标题、渠道、项目）存储在文件头部第一行：
+```jsonl
+{"_meta":true,"id":"conv-abc123","title":"部署 nexora","channel":"web","project":"nexora","createdAt":"2026-04-03T14:30:00Z"}
+```
+
+### 9.3 记忆存储（Markdown）
+
+参考 Claude Code 的 memdir 模式：
+
+```
+data/memory/
+├── MEMORY.md                    # 全局索引（始终注入 LLM，限 200 行）
+├── global/                      # 全局记忆
+│   ├── preferences.md           #   用户偏好
+│   └── servers.md               #   常用服务器列表
+├── projects/                    # 项目记忆（按项目隔离）
+│   ├── nexora/
+│   │   ├── MEMORY.md           #   项目索引
+│   │   ├── architecture.md      #   架构决策
+│   │   └── conventions.md       #   编码约定
+│   └── other-project/
+│       └── MEMORY.md
+└── workflows/                   # 工作流/Agent 记忆
+    ├── nexora-deploy/
+    │   └── experience.md        #   部署经验和踩坑记录
+    └── tool-manager/
+        └── tools.md             #   已注册工具清单和使用经验
+```
+
+单个记忆文件格式：
+```markdown
+---
+name: 项目架构
+description: Nexora v2 技术栈和关键决策
+type: knowledge
+updatedAt: 2026-04-03
+---
+
+- 技术栈：Bun + Hono + React 19
+- 不使用数据库，纯文件持久化
+- Agent 通过 YAML 定义，数据驱动
+- 工作流通过 YAML + Shell 脚本定义
+```
+
+### 9.4 记忆搜索（两阶段）
+
+参考 Claude Code 的 `findRelevantMemories` 模式：
+
+```
+阶段 1：扫描 frontmatter（快速，不读全文）
+  扫描 data/memory/ 下所有 .md 文件
+  只读每个文件的前 30 行（frontmatter）
+  提取 name、description、type、mtime
+  生成摘要清单
+
+阶段 2：LLM 选择相关记忆（精准）
+  把摘要清单 + 用户查询发给便宜模型
+  LLM 返回相关文件列表
+  只加载选中的文件全文注入上下文
+```
+
+### 9.5 执行追踪（JSONL）
+
+```
+data/traces/2026-04/
+├── trace-001.jsonl              # 一次完整执行
+└── trace-002.jsonl
+```
+
+Trace 文件格式：
+```jsonl
+{"_meta":true,"id":"trace-001","type":"workflow","workflowId":"nexora-deploy","status":"running","startedAt":"2026-04-03T14:30:00Z"}
+{"spanId":"span-1","type":"script","name":"检查环境","status":"success","startedAt":"...","finishedAt":"...","cost":0}
+{"spanId":"span-2","type":"script","name":"构建","status":"failed","error":"node version mismatch","startedAt":"..."}
+{"spanId":"span-3","type":"llm_fix","name":"便宜模型修复","status":"success","tokens":150,"cost":0.01}
+{"_done":true,"status":"success","finishedAt":"2026-04-03T14:30:52Z","totalCost":0.01}
+```
+
+### 9.6 成本记录（JSONL）
+
+按月分文件，追加写入：
+
+```
+data/cost/2026-04.jsonl
+```
+
+```jsonl
+{"date":"2026-04-03","model":"gpt-4o-mini","provider":"openai","inputTokens":500,"outputTokens":150,"cost":0.001,"source":"agent:router"}
+{"date":"2026-04-03","model":"claude-sonnet-4-20250514","provider":"anthropic","inputTokens":2000,"outputTokens":800,"cost":0.012,"source":"agent:code-assistant"}
+```
+
+### 9.7 沉淀提议（YAML）
+
+```
+data/proposals/pending-001.yaml
+```
+
+```yaml
+id: pending-001
+type: workflow
+status: pending
+createdAt: 2026-04-03T15:00:00Z
+sourceTraceId: trace-001
+proposal:
+  name: "部署 nexora 到测试服"
+  steps:
+    - name: 检查环境
+      script: check_env.sh
+    - name: 构建
+      script: build.sh
+    - name: 部署
+      script: deploy.sh
+  scripts:
+    check_env.sh: |
+      #!/bin/bash
+      node -v | grep -q "v20" || exit 1
+```
+
+### 9.8 工具注册（YAML）
+
+```
+tools/docker.yaml
+```
+
+```yaml
+name: docker-ps
+description: "列出运行中的 Docker 容器"
+command: "docker ps"
+concurrencySafe: true
+argsSchema:
+  format:
+    type: string
+    description: "输出格式"
+    default: "table {{.Names}}\t{{.Status}}"
+  all:
+    type: boolean
+    description: "显示所有容器"
+    default: false
+```
+
+### 9.9 全局设置（JSON）
+
+```
+.nexora/settings.json
+```
+
+```json
+{
+  "cheap": {
+    "provider": "openai-compat",
+    "apiKey": "sk-...",
+    "baseUrl": "https://api.example.com/v1",
+    "model": "gpt-4o-mini"
+  },
+  "expensive": {
+    "provider": "anthropic",
+    "apiKey": "sk-ant-...",
+    "model": "claude-sonnet-4-20250514"
+  },
+  "server": {
+    "port": 3000,
+    "host": "localhost"
+  },
+  "lark": {
+    "enabled": false
+  }
+}
+```
+
+### 9.10 文件锁
+
+参考 Claude Code 的并发安全机制：
+- JSONL 追加写入时使用文件锁（lockfile 模式）
+- 锁超时 10 秒，3 次重试
+- 防止多个 Agent 并发写同一文件时数据损坏
+
+### 9.11 数据目录说明
+
+| 目录 | 内容 | 备份建议 |
+|------|------|---------|
+| `agents/` | Agent YAML 定义 | 纳入 Git |
+| `workflows/` | 工作流 YAML + 脚本 | 纳入 Git |
+| `tools/` | CLI 工具 YAML 定义 | 纳入 Git |
+| `data/memory/` | 记忆文件 | 纳入 Git（推荐） |
+| `data/conversations/` | 对话历史 | 可选备份 |
+| `data/traces/` | 执行追踪 | 可选备份，可定期清理 |
+| `data/cost/` | 成本记录 | 可选备份 |
+| `data/proposals/` | 沉淀提议 | 纳入 Git |
+| `.nexora/settings.json` | 配置（含 API Key） | 不纳入 Git |
 
 ---
 
@@ -903,6 +1076,9 @@ notify: true
 - @larksuiteoapi/node-sdk（改用 lark-cli）
 - Webhook Bot 架构（改用 lark-cli event subscribe）
 - ChannelManager / SessionManager（lark-cli 内置认证管理）
+- better-sqlite3 / SQLite / Drizzle ORM（改用纯文件存储）
+- 数据库迁移系统（不再需要）
+- FTS5 全文搜索（改用两阶段 LLM 记忆搜索）
 
 ---
 
@@ -996,8 +1172,8 @@ Server 启动时：
 
 ### 17.2 工作流崩溃恢复
 
-- 每个步骤开始前记录状态到数据库（`workflow_step_runs`）
-- Server 重启后检查未完成的工作流，从失败步骤恢复执行
+- 每个步骤开始前记录状态到 Trace JSONL 文件（`data/traces/`）
+- Server 重启后检查未完成的 Trace 文件（无 `_done` 行的），从失败步骤恢复执行
 - 支持手动从指定步骤重跑
 
 ### 17.3 Agent 递归深度限制
@@ -1008,9 +1184,10 @@ Server 启动时：
 
 ### 17.4 数据备份
 
-- SQLite 数据库每日自动备份到 `backups/` 目录
-- 保留最近 7 天的备份
-- 工作流和脚本建议纳入 Git 版本控制
+- `data/` 目录建议定期备份或纳入 Git
+- `data/memory/` 和 `data/proposals/` 强烈建议纳入 Git 版本控制
+- 工作流和脚本目录（`workflows/`、`agents/`）纳入 Git
+- `.nexora/settings.json` 含 API Key，不纳入 Git
 
 ---
 
