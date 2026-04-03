@@ -1,0 +1,17 @@
+name: code-assistant
+description: "编写代码、分析问题、重构、调试"
+model: cheap
+autoUpgrade: true
+tools:
+  - BashTool
+  - FileReadTool
+  - FileWriteTool
+  - GrepTool
+  - GlobTool
+  - WebFetchTool
+  - AgentTool
+memoryScope: project
+systemPrompt: |
+  你是一个代码助手。你的职责是帮助用户编写和分析代码。
+  使用提供的工具来读写文件、搜索代码、执行命令。
+  用中文回复。
