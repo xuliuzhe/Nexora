@@ -1,0 +1,19 @@
+id: example-deploy
+name: "部署示例"
+project: nexora
+triggers:
+  - "部署*示例*"
+steps:
+  - name: 检查环境
+    type: script
+    script: check.sh
+    concurrent: true
+  - name: 构建
+    type: command
+    command: "echo 'build complete'"
+    timeout: "120s"
+  - name: 验证
+    type: command
+    command: "echo 'verification passed'"
+on_step_error: escalate_to_llm
+on_complete: notify_user
