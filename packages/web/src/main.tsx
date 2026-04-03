@@ -1,12 +1,24 @@
 import { createRoot } from "react-dom/client";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router";
 import { Layout } from "./components/Layout";
 import { ChatPage } from "./pages/chat/ChatPage";
+import { SettingsPage } from "./pages/settings/SettingsPage";
+import { TracesPage } from "./pages/traces/TracesPage";
+import { WorkflowsPage } from "./pages/workflows/WorkflowsPage";
 
 function App() {
   return (
-    <Layout>
-      <ChatPage />
-    </Layout>
+    <BrowserRouter>
+      <Layout>
+        <Routes>
+          <Route path="/chat" element={<ChatPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/traces" element={<TracesPage />} />
+          <Route path="/workflows" element={<WorkflowsPage />} />
+          <Route path="/" element={<Navigate to="/chat" replace />} />
+        </Routes>
+      </Layout>
+    </BrowserRouter>
   );
 }
 

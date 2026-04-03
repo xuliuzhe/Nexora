@@ -1,6 +1,17 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { chatRoutes, createChatRoutes } from "./routes/chat.js";
+import { proposalRoutes } from "./routes/proposals.js";
+import {
+  settingsRoutes,
+  toolsRoutes,
+  agentsRoutes,
+  createSettingsRoutes,
+  createToolsRoutes,
+  createAgentsRoutes,
+} from "./routes/settings.js";
+import { tracesRoutes } from "./routes/traces.js";
+import { workflowsRoutes } from "./routes/workflows.js";
 import { bootstrap } from "./bootstrap.js";
 
 export const app = new Hono();
@@ -10,6 +21,12 @@ app.get("/health", (c) => c.json({ status: "ok", version: "0.2.0" }));
 
 // Start with echo routes (used by tests that import `app` directly)
 app.route("/api/chat", chatRoutes);
+app.route("/api/proposals", proposalRoutes);
+app.route("/api/settings", settingsRoutes);
+app.route("/api/tools", toolsRoutes);
+app.route("/api/agents", agentsRoutes);
+app.route("/api/traces", tracesRoutes);
+app.route("/api/workflows", workflowsRoutes);
 
 const port = Number(process.env.PORT ?? 3000);
 
@@ -27,6 +44,16 @@ async function start() {
       agentRegistry: deps.agentRegistry,
     });
 
+    // Settings/tools/agents routes with real deps
+    const settingsDeps = {
+      toolRegistry: deps.toolRegistry,
+      agentRegistry: deps.agentRegistry,
+      llmInfo: (deps as any).llmInfo,
+    };
+    const realSettingsRoutes = createSettingsRoutes(settingsDeps);
+    const realToolsRoutes = createToolsRoutes(settingsDeps);
+    const realAgentsRoutes = createAgentsRoutes(settingsDeps);
+
     // Create a new app with the real routes
     const realApp = new Hono();
     realApp.use("*", cors());
@@ -34,6 +61,12 @@ async function start() {
       c.json({ status: "ok", version: "0.2.0" }),
     );
     realApp.route("/api/chat", realChatRoutes);
+    realApp.route("/api/proposals", proposalRoutes);
+    realApp.route("/api/settings", realSettingsRoutes);
+    realApp.route("/api/tools", realToolsRoutes);
+    realApp.route("/api/agents", realAgentsRoutes);
+    realApp.route("/api/traces", tracesRoutes);
+    realApp.route("/api/workflows", workflowsRoutes);
 
     console.log(`Nexora server starting on port ${port} (LLM mode)`);
 

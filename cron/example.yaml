@@ -1,0 +1,5 @@
+id: daily-health-check
+cron: "0 9 * * *"
+workflowId: server-health-check
+notify: true
+enabled: false
