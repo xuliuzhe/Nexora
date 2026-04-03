@@ -1,14 +1,15 @@
 node_modules/
-out/
 dist/
+out/
 *.db
 .env
 coverage/
 
-# v2
-packages/*/dist/
+# v2 runtime data (not tracked)
 data/conversations/
 data/traces/
 data/cost/
+
+# secrets
 .nexora/settings.json
 *.lock.lock
