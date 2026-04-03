@@ -12,7 +12,11 @@ import {
 } from "./routes/settings.js";
 import { tracesRoutes } from "./routes/traces.js";
 import { workflowsRoutes } from "./routes/workflows.js";
+import { costRoutes, createCostRoutes } from "./routes/cost.js";
 import { bootstrap } from "./bootstrap.js";
+import { websocketHandler, broadcast } from "./routes/ws.js";
+
+export { broadcast };
 
 export const app = new Hono();
 
@@ -27,6 +31,7 @@ app.route("/api/tools", toolsRoutes);
 app.route("/api/agents", agentsRoutes);
 app.route("/api/traces", tracesRoutes);
 app.route("/api/workflows", workflowsRoutes);
+app.route("/api/cost", costRoutes);
 
 const port = Number(process.env.PORT ?? 3000);
 
@@ -54,6 +59,9 @@ async function start() {
     const realToolsRoutes = createToolsRoutes(settingsDeps);
     const realAgentsRoutes = createAgentsRoutes(settingsDeps);
 
+    // Cost routes with real CostTracker
+    const realCostRoutes = createCostRoutes({ costTracker: deps.costTracker });
+
     // Create a new app with the real routes
     const realApp = new Hono();
     realApp.use("*", cors());
@@ -67,6 +75,7 @@ async function start() {
     realApp.route("/api/agents", realAgentsRoutes);
     realApp.route("/api/traces", tracesRoutes);
     realApp.route("/api/workflows", workflowsRoutes);
+    realApp.route("/api/cost", realCostRoutes);
 
     console.log(`Nexora server starting on port ${port} (LLM mode)`);
 

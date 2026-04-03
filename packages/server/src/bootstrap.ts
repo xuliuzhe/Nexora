@@ -175,7 +175,29 @@ export async function bootstrap(): Promise<BootstrapResult> {
   toolRegistry.register(agentTool);
   console.log("[bootstrap] AgentTool 已注册");
 
+  // 7. Load workflows and register WorkflowTool
+  const workflowsDir = resolve(process.cwd(), "workflows");
+  let workflows: Awaited<ReturnType<typeof loadWorkflowsFromDir>> = [];
+  try {
+    workflows = await loadWorkflowsFromDir(workflowsDir);
+    console.log(`[bootstrap] 已加载 ${workflows.length} 个工作流定义`);
+  } catch {
+    console.log("[bootstrap] 未找到 workflows 目录，跳过工作流加载");
+  }
+
+  const workflowExecutor = new WorkflowExecutor(toolRegistry);
+  const workflowTool = createWorkflowTool({
+    executor: workflowExecutor,
+    workflows,
+  });
+  toolRegistry.register(workflowTool);
+  console.log("[bootstrap] WorkflowTool 已注册");
+
+  // 8. Create CostTracker
+  const costTracker = new CostTracker();
+  console.log("[bootstrap] CostTracker 已创建");
+
   console.log("[bootstrap] 初始化完成");
 
-  return { agentExecutor, agentRegistry, toolRegistry };
+  return { agentExecutor, agentRegistry, toolRegistry, costTracker };
 }
