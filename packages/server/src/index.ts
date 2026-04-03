@@ -18,9 +18,27 @@ import { websocketHandler, broadcast } from "./routes/ws.js";
 
 export { broadcast };
 
+const rootInfo = {
+  name: "Nexora",
+  version: "0.2.0",
+  status: "running",
+  endpoints: {
+    health: "/health",
+    chat: "/api/chat/conversations",
+    agents: "/api/agents",
+    tools: "/api/tools",
+    workflows: "/api/workflows",
+    traces: "/api/traces",
+    cost: "/api/cost?month=YYYY-MM",
+    proposals: "/api/proposals",
+    settings: "/api/settings",
+  },
+};
+
 export const app = new Hono();
 
 app.use("*", cors());
+app.get("/", (c) => c.json(rootInfo));
 app.get("/health", (c) => c.json({ status: "ok", version: "0.2.0" }));
 
 // Start with echo routes (used by tests that import `app` directly)
@@ -80,6 +98,7 @@ async function start() {
     // Create a new app with the real routes
     const realApp = new Hono();
     realApp.use("*", cors());
+    realApp.get("/", (c) => c.json(rootInfo));
     realApp.get("/health", (c) =>
       c.json({ status: "ok", version: "0.2.0" }),
     );
