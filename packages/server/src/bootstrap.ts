@@ -4,6 +4,10 @@ import type { LLMClientConfig } from "./engine/api/types.js";
 import { createLLMClient } from "./engine/api/factory.js";
 import { ToolRegistry } from "./engine/tools/registry.js";
 import { bashTool } from "./engine/tools/bash/bashTool.js";
+import { fileReadTool } from "./engine/tools/fileRead/fileReadTool.js";
+import { fileWriteTool } from "./engine/tools/fileWrite/fileWriteTool.js";
+import { grepTool } from "./engine/tools/grep/grepTool.js";
+import { globTool } from "./engine/tools/glob/globTool.js";
 import { AgentRegistry } from "./agent/registry.js";
 import { loadAgentsFromDirectory } from "./agent/loader.js";
 import { AgentExecutor } from "./services/agentExecutor.js";
@@ -117,7 +121,13 @@ export async function bootstrap(): Promise<BootstrapResult> {
   // 3. Register built-in tools
   const toolRegistry = new ToolRegistry();
   toolRegistry.register(bashTool);
-  console.log("[bootstrap] 内置工具已注册: bash");
+  toolRegistry.register(fileReadTool);
+  toolRegistry.register(fileWriteTool);
+  toolRegistry.register(grepTool);
+  toolRegistry.register(globTool);
+  console.log(
+    "[bootstrap] 内置工具已注册: bash, file_read, file_write, grep, glob",
+  );
 
   // 4. Load agent YAML definitions
   const agentRegistry = new AgentRegistry();
