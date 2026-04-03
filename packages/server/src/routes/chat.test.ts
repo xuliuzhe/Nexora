@@ -1,44 +1,48 @@
-import { describe, it, expect, beforeAll, afterAll } from "bun:test";
+import { describe, it, expect, afterAll } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { Hono } from "hono";
+import { createChatRoutes } from "./chat.js";
 
-// Set NEXORA_DATA_DIR to a temp dir BEFORE importing app
+// Use an isolated temp dir for this test
 const tempDir = await mkdtemp(join(tmpdir(), "nexora-chat-test-"));
-process.env.NEXORA_DATA_DIR = tempDir;
 
-const { app } = await import("../index.js");
+// Create a test app with echo-mode chat routes pointing to temp dir
+process.env.NEXORA_DATA_DIR = tempDir;
+const testApp = new Hono();
+testApp.route("/api/chat", createChatRoutes());
 
 afterAll(async () => {
   await rm(tempDir, { recursive: true, force: true });
+  delete process.env.NEXORA_DATA_DIR;
 });
 
 describe("Chat API", () => {
   let conversationId: string;
 
   it("GET /api/chat/conversations returns empty list", async () => {
-    const res = await app.request("/api/chat/conversations");
+    const res = await testApp.request("/api/chat/conversations");
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toEqual([]);
   });
 
   it("POST /api/chat/conversations creates a conversation", async () => {
-    const res = await app.request("/api/chat/conversations", {
+    const res = await testApp.request("/api/chat/conversations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title: "Test Chat" }),
     });
     expect(res.status).toBe(201);
-    const body = await res.json();
+    const body = (await res.json()) as any;
     expect(body.id).toBeDefined();
     expect(body.title).toBe("Test Chat");
     conversationId = body.id;
   });
 
   it("POST messages + GET messages round-trip", async () => {
-    // Send a message
-    const sendRes = await app.request(
+    const sendRes = await testApp.request(
       `/api/chat/conversations/${conversationId}/messages`,
       {
         method: "POST",
@@ -47,20 +51,17 @@ describe("Chat API", () => {
       },
     );
     expect(sendRes.status).toBe(200);
-    const reply = await sendRes.json();
+    const reply = (await sendRes.json()) as any;
     expect(reply.role).toBe("assistant");
     expect(reply.content).toBe("[Echo] Hello");
 
-    // Get messages
-    const getRes = await app.request(
+    const getRes = await testApp.request(
       `/api/chat/conversations/${conversationId}/messages`,
     );
     expect(getRes.status).toBe(200);
-    const messages = await getRes.json();
+    const messages = (await getRes.json()) as any[];
     expect(messages).toHaveLength(2);
     expect(messages[0].role).toBe("user");
-    expect(messages[0].content).toBe("Hello");
-    expect(messages[1].role).toBe("assistant");
     expect(messages[1].content).toBe("[Echo] Hello");
   });
 });

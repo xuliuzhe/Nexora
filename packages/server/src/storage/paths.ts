@@ -1,10 +1,12 @@
 import { join } from "node:path";
 
-const DATA_DIR = process.env.NEXORA_DATA_DIR ?? "./data";
+function getDataDir() {
+  return process.env.NEXORA_DATA_DIR ?? "./data";
+}
 
-export function getDataDir() { return DATA_DIR; }
-export function getConversationsDir() { return join(DATA_DIR, "conversations"); }
-export function getMemoryDir() { return join(DATA_DIR, "memory"); }
-export function getTracesDir() { return join(DATA_DIR, "traces"); }
-export function getCostDir() { return join(DATA_DIR, "cost"); }
-export function getProposalsDir() { return join(DATA_DIR, "proposals"); }
+export { getDataDir };
+export function getConversationsDir() { return join(getDataDir(), "conversations"); }
+export function getMemoryDir() { return join(getDataDir(), "memory"); }
+export function getTracesDir() { return join(getDataDir(), "traces"); }
+export function getCostDir() { return join(getDataDir(), "cost"); }
+export function getProposalsDir() { return join(getDataDir(), "proposals"); }
