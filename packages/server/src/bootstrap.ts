@@ -11,6 +11,7 @@ import { globTool } from "./engine/tools/glob/globTool.js";
 import { AgentRegistry } from "./agent/registry.js";
 import { loadAgentsFromDirectory } from "./agent/loader.js";
 import { AgentExecutor } from "./services/agentExecutor.js";
+import { createAgentTool } from "./engine/tools/agentTool/agentTool.js";
 
 // ---------------------------------------------------------------------------
 // Settings types
@@ -143,6 +144,11 @@ export async function bootstrap(): Promise<BootstrapResult> {
     expensiveClient,
     toolRegistry,
   });
+
+  // 6. Register AgentTool (allows agents to invoke sub-agents)
+  const agentTool = createAgentTool({ agentRegistry, agentExecutor });
+  toolRegistry.register(agentTool);
+  console.log("[bootstrap] AgentTool 已注册");
 
   console.log("[bootstrap] 初始化完成");
 
