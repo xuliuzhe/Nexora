@@ -39,6 +39,21 @@ const port = Number(process.env.PORT ?? 3000);
 // Bootstrap real LLM integration (non-blocking)
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// WebSocket 升级处理：包装 Hono fetch，在 /ws 路径上拦截升级请求
+// ---------------------------------------------------------------------------
+
+function withWebSocketUpgrade(honoFetch: typeof app.fetch) {
+  return function fetch(req: Request, server: any) {
+    const url = new URL(req.url);
+    if (url.pathname === "/ws" && server.upgrade(req)) {
+      // 升级成功，Bun 会调用 websocket handler
+      return undefined;
+    }
+    return honoFetch(req, server);
+  };
+}
+
 async function start() {
   try {
     const deps = await bootstrap();
@@ -81,7 +96,8 @@ async function start() {
 
     return {
       port,
-      fetch: realApp.fetch,
+      fetch: withWebSocketUpgrade(realApp.fetch),
+      websocket: websocketHandler,
     };
   } catch (err) {
     console.warn(
@@ -92,7 +108,8 @@ async function start() {
 
     return {
       port,
-      fetch: app.fetch,
+      fetch: withWebSocketUpgrade(app.fetch),
+      websocket: websocketHandler,
     };
   }
 }
