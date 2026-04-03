@@ -3,7 +3,7 @@ import {
   Card, Form, Input, Select, Button, Switch, Space, Modal,
   InputNumber, Collapse, Divider, Tag, Descriptions,
 } from '@arco-design/web-react'
-import { IconDelete, IconExport } from '@arco-design/web-react/icon'
+import { IconDelete, IconExport, IconMessage } from '@arco-design/web-react/icon'
 import { useParams, useNavigate } from 'react-router'
 import { useIpc } from '../../hooks'
 import { IPC } from '../../../shared/ipcChannels'
@@ -165,6 +165,13 @@ export default function AgentConfigPage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
         <h2 style={{ margin: 0 }}>{agent.display_name || agent.name} 配置</h2>
         <Space>
+          <Button
+            icon={<IconMessage />}
+            onClick={() => navigate(`/agents/config-chat/${id}`)}
+            style={{ color: 'rgb(var(--success-6))', borderColor: 'rgb(var(--success-6))' }}
+          >
+            AI 配置助手
+          </Button>
           <Button icon={<IconExport />} onClick={handleExport}>导出到文件</Button>
           <Button type="primary" onClick={handleSave}>保存</Button>
           <Button status="danger" icon={<IconDelete />} onClick={handleDelete}>删除</Button>

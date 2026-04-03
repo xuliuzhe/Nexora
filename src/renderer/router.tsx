@@ -5,6 +5,7 @@ import UsersPage from './pages/users/UsersPage'
 import UserDetailPage from './pages/users/UserDetailPage'
 import AgentListPage from './pages/agents/AgentListPage'
 import AgentConfigPage from './pages/agents/AgentConfigPage'
+import AgentConfigChatPage from './pages/agents/AgentConfigChatPage'
 import WorkspacesPage from './pages/workspaces/WorkspacesPage'
 import ConversationsPage from './pages/conversations/ConversationsPage'
 import LogsPage from './pages/logs/LogsPage'
@@ -29,6 +30,8 @@ export const router = createHashRouter([
       { path: 'workspaces', Component: WorkspacesPage },
       { path: 'agents', Component: AgentListPage },
       { path: 'agents/:id', Component: AgentConfigPage },
+      { path: 'agents/config-chat', Component: AgentConfigChatPage },
+      { path: 'agents/config-chat/:agentId', Component: AgentConfigChatPage },
       { path: 'topology', Component: TopologyPage },
       { path: 'conversations', Component: ConversationsPage },
       { path: 'logs', Component: TraceListPage },

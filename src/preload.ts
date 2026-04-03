@@ -9,6 +9,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on(channel, handler)
     return () => ipcRenderer.removeListener(channel, handler)
   },
+  off: (channel: string, callback?: (...args: unknown[]) => void) => {
+    if (callback) {
+      ipcRenderer.removeListener(channel, callback)
+    } else {
+      ipcRenderer.removeAllListeners(channel)
+    }
+  },
   onAgentActivity: (callback: (event: AgentActivityEvent) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, data: AgentActivityEvent) => callback(data)
     ipcRenderer.on('event:agent:activity', handler)

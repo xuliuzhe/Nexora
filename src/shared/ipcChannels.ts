@@ -124,6 +124,11 @@ export const IPC = {
   EVENT_TRACE_UPDATE: 'event:trace:update',
   EVENT_SPAN_UPDATE: 'event:span:update',
 
+  // Agent Config Chat
+  AGENT_CONFIG_CHAT_SESSION_CREATE: 'agent:config:chat:session:create',
+  AGENT_CONFIG_CHAT_SEND: 'agent:config:chat:send',
+  AGENT_CONFIG_CHAT_SESSION_DELETE: 'agent:config:chat:session:delete',
+
   // Real-time event push (main → renderer)
   EVENT_AGENT_ACTIVITY: 'event:agent:activity',
   EVENT_AGENT_LOG: 'event:agent:log',
@@ -133,4 +138,5 @@ export const IPC = {
   EVENT_TASK_PROGRESS: 'event:task:progress',
   EVENT_TOOL_PROGRESS: 'event:tool:progress',
   CHAT_EVENT: 'event:chat',
+  EVENT_CONFIG_CHAT_MESSAGE: 'event:config:chat:message',
 } as const

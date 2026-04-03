@@ -4,6 +4,8 @@
  * 定义了 profile.md 的 frontmatter 结构和运行时 AgentProfile 对象。
  */
 
+import type { Script } from '../script/types'
+
 /** profile.md YAML frontmatter 结构 */
 export interface AgentProfileFrontmatter {
   name: string
@@ -74,6 +76,8 @@ export interface AgentProfile {
   subordinateNames: string[]
   /** 本地技能列表 */
   localSkills: LocalSkillRef[]
+  /** 本地脚本列表 (新增) */
+  scripts: Script[]
   /** 目录深度 (从根 agents/ 算起, 0=director, 1=manager, 2+=worker) */
   depth: number
 }

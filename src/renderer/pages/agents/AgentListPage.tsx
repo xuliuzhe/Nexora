@@ -1,5 +1,5 @@
 import { Card, Grid, Button, Typography, Tag, Space, Modal, Form, Input, Select } from '@arco-design/web-react'
-import { IconPlus, IconSettings, IconRobot } from '@arco-design/web-react/icon'
+import { IconPlus, IconSettings, IconRobot, IconMessage } from '@arco-design/web-react/icon'
 import { useIpc } from '../../hooks'
 import { IPC } from '../../../shared/ipcChannels'
 import { LoadingState, EmptyState, ErrorState } from '../../components'
@@ -38,7 +38,19 @@ export default function AgentListPage() {
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 16 }}>
         <h2 style={{ margin: 0 }}>Agent 管理</h2>
-        <Button type="primary" icon={<IconPlus />} onClick={() => setShowCreate(true)}>自定义 Agent</Button>
+        <Space>
+          <Button
+            type="primary"
+            icon={<IconMessage />}
+            onClick={() => navigate('/agents/config-chat')}
+            style={{ backgroundColor: 'rgb(var(--success-6))', borderColor: 'rgb(var(--success-6))' }}
+          >
+            AI 配置助手
+          </Button>
+          <Button type="primary" icon={<IconPlus />} onClick={() => setShowCreate(true)}>
+            自定义 Agent
+          </Button>
+        </Space>
       </div>
 
       {templates && templates.length > 0 && (

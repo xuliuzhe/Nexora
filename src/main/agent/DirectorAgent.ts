@@ -27,6 +27,7 @@ const log = createChildLogger('director')
  *   3. multi_agent   -> create TaskPlan -> PlanExecutor.execute()
  */
 export class DirectorAgent {
+  readonly name = 'director'
   readonly userId: string
   readonly bus: AgentBus
   readonly layer = 'director' as const

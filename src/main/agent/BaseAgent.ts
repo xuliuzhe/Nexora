@@ -4,7 +4,10 @@ import type { LLMMessage, ToolDefinition } from '../llm/types'
 import type { ToolResult } from '../tool/types'
 import type { Skill } from '../skill/SkillTypes'
 import type { TraceLogger } from '../log/TraceLogger'
+import type { Script } from '../script/types'
 import { AgentLogger } from './AgentLogger'
+import { ScriptMatcher } from '../script/ScriptMatcher'
+import { ScriptExecutor } from '../script/ScriptExecutor'
 
 function truncate(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text
@@ -15,10 +18,13 @@ export class BaseAgent {
   readonly config: AgentConfig
   protected bus: AgentBus
   private _skills: Skill[] = []
+  private _scripts: Script[] = []
   private _memoryContext: { agentMemory: string; userMemory: string[] } | null = null
   private _traceLogger: TraceLogger | null = null
   private _currentTraceId: string | undefined
   private _currentSpanId: string | undefined
+  private _scriptMatcher: ScriptMatcher = new ScriptMatcher()
+  private _scriptExecutor: ScriptExecutor = new ScriptExecutor()
 
   constructor(config: AgentConfig, bus: AgentBus) {
     this.config = config
@@ -27,6 +33,10 @@ export class BaseAgent {
 
   setSkills(skills: Skill[]): void {
     this._skills = skills
+  }
+
+  setScripts(scripts: Script[]): void {
+    this._scripts = scripts
   }
 
   setTraceLogger(logger: TraceLogger): void {
@@ -155,6 +165,15 @@ export class BaseAgent {
   }
 
   protected async run(task: AgentTask, context: AgentContext): Promise<AgentTaskResult> {
+    // 1. 脚本优先：尝试匹配并执行脚本
+    if (this._scripts.length > 0) {
+      const scriptResult = await this.tryExecuteScript(task, context)
+      if (scriptResult) {
+        return scriptResult
+      }
+    }
+
+    // 2. 没有匹配的脚本，走正常的 LLM + Tool 流程
     const messages = this.buildMessages(task, context)
     const toolDefs = this.resolveTools(context)
     const maxRounds = this.config.maxToolRounds ?? 20
@@ -306,6 +325,160 @@ export class BaseAgent {
     }
     messages.push({ role: 'user', content: task.description })
     return messages
+  }
+
+  /**
+   * 尝试匹配并执行脚本
+   * @returns 如果成功匹配并执行脚本，返回结果；否则返回 null
+   */
+  private async tryExecuteScript(task: AgentTask, context: AgentContext): Promise<AgentTaskResult | null> {
+    const startTime = Date.now()
+
+    // 匹配脚本
+    const match = this._scriptMatcher.getBestMatch(task.description, this._scripts)
+
+    if (!match || match.score < 0.3) {
+      // 没有匹配的脚本
+      AgentLogger.log(this.config.name, 'executor', 'debug', '未找到匹配的脚本，使用 LLM 处理')
+      return null
+    }
+
+    const { script } = match
+    AgentLogger.log(this.config.name, 'executor', 'info', `匹配到脚本: ${script.metadata.display_name} (得分: ${(match.score * 100).toFixed(0)}%)`)
+
+    // 创建 span
+    let spanId: string | undefined
+    if (this._traceLogger && this._currentTraceId) {
+      spanId = this._traceLogger.startSpan(this._currentTraceId, {
+        agentName: this.config.name,
+        spanType: 'script_execution',
+        name: `Script: ${script.metadata.name}`,
+        input: JSON.stringify({ taskDescription: task.description, scriptMatch: match.reason }),
+        parentSpanId: this._currentSpanId,
+      })
+    }
+
+    try {
+      // 从任务描述中提取参数
+      const params = await this.extractScriptParams(task.description, script, context)
+
+      AgentLogger.log(this.config.name, 'executor', 'info', `准备执行脚本: ${script.metadata.name}, 参数: ${JSON.stringify(params)}`)
+
+      // 执行脚本
+      const result = await this._scriptExecutor.execute(script, params)
+
+      const durationMs = Date.now() - startTime
+
+      if (spanId && this._traceLogger) {
+        this._traceLogger.endSpan(spanId, {
+          status: result.success ? 'completed' : 'failed',
+          output: JSON.stringify(result.output || result.error),
+          durationMs,
+        })
+      }
+
+      if (result.success) {
+        AgentLogger.log(this.config.name, 'executor', 'info', `脚本执行成功: ${script.metadata.name}`, { durationMs })
+
+        // 格式化输出 - 优先使用 markdown 格式
+        let output = ''
+        const outputData = typeof result.output === 'string' ? JSON.parse(result.output) : result.output
+
+        // 优先使用 markdown 字段（如果存在）
+        if (outputData && typeof outputData === 'object' && outputData.markdown) {
+          output = outputData.markdown
+        } else if (script.metadata.output_type === 'json') {
+          output = typeof result.output === 'string' ? result.output : JSON.stringify(result.output, null, 2)
+        } else {
+          output = String(result.output || '')
+        }
+
+        return {
+          taskId: task.id,
+          agentName: this.config.name,
+          status: 'completed',
+          output,
+          summary: `通过脚本 "${script.metadata.display_name}" 完成任务`,
+          durationMs,
+        }
+      } else {
+        // 脚本执行失败，回退到 LLM 处理
+        AgentLogger.log(this.config.name, 'executor', 'warn', `脚本执行失败，回退到 LLM: ${result.error}`)
+        return null
+      }
+    } catch (err: any) {
+      AgentLogger.log(this.config.name, 'executor', 'error', `脚本执行异常: ${err.message}`)
+
+      if (spanId && this._traceLogger) {
+        this._traceLogger.endSpan(spanId, {
+          status: 'failed',
+          output: err.message,
+          durationMs: Date.now() - startTime,
+        })
+      }
+
+      // 异常时回退到 LLM 处理
+      return null
+    }
+  }
+
+  /**
+   * 从任务描述中提取脚本参数
+   */
+  private async extractScriptParams(
+    taskDescription: string,
+    script: Script,
+    context: AgentContext
+  ): Promise<Record<string, any>> {
+    // 如果脚本没有参数定义，直接返回空对象
+    if (!script.metadata.parameters || script.metadata.parameters.length === 0) {
+      return {}
+    }
+
+    // 构建提取参数的提示
+    const paramsDesc = script.metadata.parameters.map(p =>
+      `- ${p.name} (${p.type}${p.required ? ', 必填' : ', 可选'}): ${p.description}`
+    ).join('\n')
+
+    const prompt = `你需要从用户的任务描述中提取脚本参数。
+
+脚本名称: ${script.metadata.display_name}
+脚本描述: ${script.metadata.description}
+
+参数列表:
+${paramsDesc}
+
+用户任务描述: ${taskDescription}
+
+请从任务描述中提取出对应的参数值，以 JSON 格式返回。
+只返回 JSON 对象，不要有任何其他文字。
+如果某个参数无法从任务描述中提取，必填参数返回 null，可选参数可以省略。
+
+示例返回格式:
+{"param1": "value1", "param2": 123}`
+
+    try {
+      const response = await context.llmClient.chat({
+        messages: [
+          { role: 'user', content: prompt }
+        ],
+        stream: false,
+        temperature: 0.1,
+        abortSignal: context.abortSignal
+      })
+
+      // 尝试解析 JSON
+      const content = response.content.trim()
+      // 移除可能的代码块标记
+      const jsonStr = content.replace(/^```json?\s*|\s*```$/g, '').trim()
+      const params = JSON.parse(jsonStr)
+
+      AgentLogger.log(this.config.name, 'executor', 'info', `参数提取成功: ${JSON.stringify(params)}`)
+      return params
+    } catch (err: any) {
+      AgentLogger.log(this.config.name, 'executor', 'warn', `参数提取失败: ${err.message}`)
+      return {}
+    }
   }
 
   private cancelledResult(task: AgentTask, startTime: number): AgentTaskResult {
