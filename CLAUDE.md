@@ -8,16 +8,67 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-**Nexora (灵枢)** is a multi-user, multi-agent collaborative AI assistant desktop platform built with Electron, React, and TypeScript. It features a dual LLM architecture (cheap router + strong executor), a three-tier hierarchical agent system (Director → Manager → Worker), and multi-channel support (Feishu/Lark).
+**Nexora (灵枢) v2** is a personal AI workstation web service driven by Feishu chat, with a capability crystallization mechanism. Built with Bun + Hono + React 19.
 
-## Development Commands
+- **Design spec**: `docs/superpowers/specs/2026-04-03-nexora-v2-design.md`
+- **Implementation plan**: `docs/superpowers/plans/2026-04-03-nexora-v2-implementation.md`
+
+> Note: `src/` contains legacy v1 Electron code (not actively developed). `claude-code-main/` contains CCB reference source. All v2 code lives in `packages/`.
+
+## v2 Development Commands
 
 ### Development
-- `npm run dev` - Start development mode with hot reload
-- `npm run dev:rebuild` - Rebuild native dependencies (better-sqlite3) and start dev mode
+- `bun run dev` - Start server with hot reload
+- `bun run dev:web` - Start frontend dev server
+
+### Quality
+- `bun run lint` - Run Biome lint + format check
+- `bun run lint:fix` - Auto-fix lint + format issues
+- `bun run typecheck` - Type check all packages
+- `bun run test` - Run all tests
+- `bun run check` - Full quality gate (lint + typecheck + test)
 
 ### Building
-- `npm run build` - Build the application for production
+- `bun run build` - Build all packages
+
+## v2 Architecture
+
+### Monorepo Structure
+- `packages/server/` - Hono web server (engine, agents, storage, routes)
+- `packages/web/` - React SPA (Arco Design)
+- `packages/shared/` - Shared types and Zod schemas
+
+### Key Concepts
+- **Two execution paths**: Workflow engine (deterministic) + QueryEngine (LLM-driven free tasks)
+- **Agent = QueryEngine + tools + memory** (data-driven YAML config, no inheritance)
+- **Agent dispatch via AgentTool** (agents call agents like tools)
+- **File-based storage**: JSONL (conversations, traces, cost), Markdown (memory), YAML (config)
+- **Three-tier cost model**: Script execution ($0) → Cheap model ($low) → Expensive model ($high)
+
+## Coding Standards
+
+### Hard Limits (enforced by Biome)
+- **File size**: max 300 lines (split if larger)
+- **Function size**: max 50 lines (extract if larger)
+- **Cognitive complexity**: max 15 (refactor nested logic)
+- **Function parameters**: max 4 (use options object for more)
+
+### Design Principles
+- **Single Responsibility**: One file does one thing. `jsonl.ts` handles JSONL I/O, nothing else.
+- **Open/Closed**: New tools via `buildTool()` registration, new agents via YAML. Engine code doesn't change.
+- **Dependency Inversion**: QueryEngine takes `LLMClient` interface, not a concrete provider. ChatService takes `ConversationStore`, not a storage implementation.
+- **Composition over Inheritance**: Agent = QueryEngine + tools + memory (composition). No BaseAgent → SubAgent chains.
+- **YAGNI**: Don't build abstractions for hypothetical future needs. If it's not needed now, don't write it.
+
+### File Organization
+- Files that change together should live together (split by responsibility, not by technical layer)
+- Prefer smaller, focused files over large ones
+- Follow existing patterns in the codebase
+
+### Testing
+- TDD: Write failing test → Implement → Verify pass → Commit
+- Tests use temp directories (`mkdtemp`) for file isolation
+- Each test file is independent, no shared state
 
 ### Testing
 - `npm run pretest` - Rebuild better-sqlite3 for testing environment
