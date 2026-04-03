@@ -496,7 +496,7 @@ Trace #127: "部署 nexora 到测试服"
 ┌──────────────────────────────────────────────┐
 │  入口层                                       │
 │  飞书 Bot         Web Chat（测试）             │
-│  （主入口）        （调试用）                   │
+│  （lark-cli）      （调试用）                   │
 └──────┬───────────────┬───────────────────────┘
        └───────┬───────┘
                ↓
@@ -531,7 +531,7 @@ Trace #127: "部署 nexora 到测试服"
 │  基础设施层                                    │
 │                                                │
 │  SQLite + Drizzle ORM                          │
-│  飞书 SDK                                      │
+│  lark-cli（飞书 CLI 工具）                      │
 │  文件系统（工作流/脚本存储）                    │
 └──────────────────────────────────────────────┘
 ```
@@ -547,7 +547,7 @@ Trace #127: "部署 nexora 到测试服"
 | 前端构建 | Vite | 快速，生态成熟 |
 | 前端 UI | Arco Design + React 19 | Nexora 已有积累 |
 | 前端类型共享 | Hono RPC | 前后端零手动同步 |
-| 飞书 SDK | @larksuiteoapi/node-sdk | 已有集成经验 |
+| 飞书接入 | lark-cli (@larksuite/cli) | 官方 Agent-Native CLI，200+ 命令，无需 Webhook |
 | 定时任务 | node-cron 或内置 | 触发工作流 |
 
 ### 8.3 Monorepo 结构
@@ -583,7 +583,9 @@ nexora/
 │   │   │   ├── trace/           # 执行追踪
 │   │   │   ├── cost/            # 成本监控
 │   │   │   ├── cron/            # 定时任务
-│   │   │   ├── channel/         # 飞书渠道
+│   │   │   ├── lark/            # 飞书集成（lark-cli）
+│   │   │   │   ├── listener.ts  #   事件监听（event subscribe）
+│   │   │   │   └── tools.ts     #   飞书工具注册
 │   │   │   │
 │   │   │   ├── routes/          # HTTP API
 │   │   │   │   ├── chat.ts      #   聊天 API
@@ -710,26 +712,119 @@ cost_records       — 成本记录
 
 ---
 
-## 十、飞书集成
+## 十、飞书集成（基于 lark-cli）
 
-### 10.1 交互模式
+### 10.1 方案概述
 
-飞书机器人作为主入口，支持：
+使用飞书官方 CLI 工具 [lark-cli](https://github.com/larksuite/cli) 接入，而非传统的 Webhook Bot。
 
-- **文字消息**：直接对话，触发任务
-- **指令**：`/deploy nexora test`、`/status`、`/cost`
-- **回调**：工作流完成/失败时主动通知
-- **富文本卡片**：执行进度、成本报表
+lark-cli 是飞书官方维护的 Agent-Native CLI 工具，支持 200+ 命令、20 个 AI Agent Skill，天然适合被 AI Agent 调用。
 
-### 10.2 消息流
+**优势**：
+- 无需搭建 Webhook 服务器、无 3 秒超时限制
+- 无需处理签名校验、消息格式解析
+- CLI 命令即工具，直接注册到工具系统
+- 覆盖飞书全域能力：消息、文档、日历、多维表格、邮件、审批等
+
+### 10.2 安装与认证
+
+```bash
+# 安装
+npm install -g @larksuite/cli
+npx skills add larksuite/cli -y -g
+
+# 配置应用凭证（一次性）
+lark-cli config init --new
+
+# 登录授权
+lark-cli auth login --recommend
+```
+
+### 10.3 飞书作为工具集
+
+飞书 CLI 注册为一组动态工具，任何 Agent 均可调用：
 
 ```
-飞书消息 → Webhook → Server
-  → 解析消息 + 提取项目上下文
-  → Router Agent 分派
-  → 执行结果通过飞书 API 回复
-  → 进度更新通过卡片消息实时推送
+Tool Manager Agent 注册 lark-cli：
+
+消息类：
+  ├─ lark-im-send          发送消息
+  ├─ lark-im-reply         回复消息
+  ├─ lark-im-history       查看聊天记录
+  ├─ lark-im-search        搜索消息
+  └─ lark-im-download      下载文件/图片
+
+文档类：
+  ├─ lark-docs-create      创建文档
+  ├─ lark-docs-read        读取文档
+  └─ lark-sheets-write     写入表格
+
+日程/任务类：
+  ├─ lark-calendar-agenda  查看日程
+  ├─ lark-task-create      创建任务
+  └─ lark-task-list        查看任务列表
+
+其他：
+  ├─ lark-mail-send        发邮件
+  ├─ lark-base-query       查询多维表格
+  └─ lark-approval-approve 审批处理
 ```
+
+### 10.4 消息监听
+
+通过 lark-cli 的事件订阅能力（WebSocket）实时接收飞书消息：
+
+```
+lark-cli event subscribe（WebSocket 长连接）
+  ↓
+收到飞书消息
+  ↓
+解析消息内容 + 提取项目上下文
+  ↓
+转发给 Router Agent
+  ↓
+Router Agent 处理并决定执行路径
+  ↓
+执行结果通过 lark-cli im +messages-send 回复
+```
+
+### 10.5 工作流中的飞书能力
+
+工作流步骤可以直接调用飞书工具：
+
+```yaml
+steps:
+  - name: 执行部署
+    script: deploy.sh
+  - name: 通知结果
+    tool: lark-im-send
+    args:
+      chat_id: "oc_xxx"
+      text: "部署完成 ✅"
+  - name: 更新任务状态
+    tool: lark-task-complete
+    args:
+      task_id: "${task_id}"
+```
+
+### 10.6 飞书能力矩阵
+
+lark-cli 覆盖 12 个业务域，在 Nexora 中的用途：
+
+| 域 | 命令示例 | Nexora 用途 |
+|---|---|---|
+| 消息 | `im +messages-send` | 主交互入口，收发消息 |
+| 文档 | `docs +create` | 生成报告、会议纪要 |
+| 表格 | `sheets +write` | 写入数据分析结果 |
+| 多维表格 | `base +records-create` | 结构化数据管理 |
+| 日历 | `calendar +agenda` | 查看日程、创建提醒 |
+| 任务 | `task +create` | 创建和跟踪待办 |
+| 邮件 | `mail +send` | 自动发邮件 |
+| 审批 | `approval +approve` | 自动处理审批 |
+| 知识库 | `wiki +create` | 沉淀知识文档 |
+| 通讯录 | `contact +search` | 查找人员信息 |
+| 会议 | `vc +minutes` | 获取会议纪要 |
+| 网盘 | `drive +upload` | 上传文件 |
 
 ---
 
@@ -804,13 +899,18 @@ notify: true
 - Feature flags（不需要）
 - 所有 ANT-ONLY 代码
 
+**Nexora v1 不保留的部分**：
+- @larksuiteoapi/node-sdk（改用 lark-cli）
+- Webhook Bot 架构（改用 lark-cli event subscribe）
+- ChannelManager / SessionManager（lark-cli 内置认证管理）
+
 ---
 
 ## 十四、非功能需求
 
 | 需求 | 指标 |
 |------|------|
-| 飞书响应延迟 | 首字 < 2s（流式），完整响应视任务复杂度 |
+| 飞书响应延迟 | 收到消息后首条回复 < 3s，最终结果视任务复杂度 |
 | 工作流执行 | 步骤间延迟 < 100ms |
 | 并发 | 支持同时执行多个工作流/Agent |
 | 数据安全 | 所有数据本地存储，不上传第三方 |
@@ -821,10 +921,11 @@ notify: true
 
 ## 十五、安全模型
 
-### 15.1 飞书 Webhook 校验
+### 15.1 飞书安全
 
-- 所有飞书 Webhook 请求必须验证签名（Verification Token + Encrypt Key）
-- 拒绝无效签名的请求，防止伪造消息触发命令执行
+- lark-cli 自带安全机制：输入注入防护、终端输出清理、OS 原生 Keychain 存储凭证
+- 飞书权限通过 OAuth scope 精细控制，按需授权
+- 建议将飞书 Bot 作为私人对话助手，不要加入群聊，防止他人滥用权限
 
 ### 15.2 工具执行权限
 
@@ -852,28 +953,36 @@ notify: true
 
 ---
 
-## 十六、飞书异步架构
+## 十六、消息监听架构
 
-飞书 Bot 消息回调有 **3 秒超时限制**，必须异步处理：
+lark-cli 的 `event subscribe` 使用 WebSocket 长连接接收飞书事件，无需 Webhook 服务器：
 
 ```
-飞书 Webhook 请求
+Server 启动时：
+  启动 lark-cli event subscribe 子进程（WebSocket 长连接）
   ↓
-Server 立即返回 200（< 100ms）
+收到飞书消息事件
   ↓
-异步启动任务处理：
-  ├─ 短任务（< 5s）：
-  │   处理完毕后通过飞书 API 发送回复消息
-  │
-  ├─ 中等任务（5s - 60s）：
-  │   先发"正在处理..."的临时消息
-  │   完成后更新消息或发新消息
-  │
-  └─ 长任务（> 60s，如工作流执行）：
-      发送飞书卡片消息（含进度条）
-      步骤完成时实时更新卡片
-      最终完成时发送结果摘要
+解析为标准消息格式
+  ├─ sender: 发送者信息
+  ├─ chat_id: 会话 ID
+  ├─ content: 消息内容
+  └─ message_id: 消息 ID（用于回复）
+  ↓
+转发给 Router Agent 处理
+  ↓
+执行结果通过 lark-cli im +messages-reply 回复
+
+长任务处理：
+  ├─ 先回复"正在处理..."
+  ├─ 执行过程中可通过 lark-cli 更新消息
+  └─ 完成后回复最终结果
 ```
+
+**优势**：
+- 无 3 秒超时限制（不是 Webhook 回调，是主动发消息）
+- 无需签名校验（CLI 本地认证，不暴露端口）
+- 断线自动重连（lark-cli 内置）
 
 ---
 
