@@ -1,7 +1,13 @@
 import { createRoot } from "react-dom/client";
+import { Layout } from "./components/Layout";
+import { ChatPage } from "./pages/chat/ChatPage";
 
 function App() {
-  return <div style={{ padding: 20 }}>Nexora v2</div>;
+  return (
+    <Layout>
+      <ChatPage />
+    </Layout>
+  );
 }
 
 createRoot(document.getElementById("root")!).render(<App />);
