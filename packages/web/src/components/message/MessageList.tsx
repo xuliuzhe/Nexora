@@ -14,13 +14,16 @@ export function MessageList({ messages, compact, onOpenThread }: Props) {
 
   if (messages.length === 0) {
     return (
-      <section className="flex-1 flex flex-col items-center justify-center text-center p-12">
+      <section className="flex-1 overflow-y-auto p-12 flex flex-col items-center justify-center text-center">
         <div className="max-w-md">
-          <div className="w-24 h-24 bg-primary-container border-2 border-black mx-auto mb-6 flex items-center justify-center">
+          <div className="w-24 h-24 bg-primary-container border-4 border-black mx-auto mb-6 flex items-center justify-center">
             <span className="material-symbols-outlined text-5xl" style={{ fontVariationSettings: "'FILL' 1" }}>chat_bubble</span>
           </div>
-          <h2 className="font-headline text-3xl font-black uppercase mb-4 leading-tight">No messages yet.</h2>
-          <p className="text-black/40 font-medium mb-8">Start the conversation to get things rolling.</p>
+          <h2 className="headline-font text-3xl font-black uppercase mb-4 leading-tight">No messages yet.</h2>
+          <p className="text-zinc-600 font-medium mb-8">Start the conversation...</p>
+          <button className="bg-black text-white border-2 border-black px-8 py-3 text-sm font-bold uppercase tracking-widest hover:bg-zinc-800 transition-all flex items-center gap-2 mx-auto">
+            Say Hello <span className="material-symbols-outlined">waving_hand</span>
+          </button>
         </div>
       </section>
     );

@@ -14,10 +14,10 @@ const NEXT: Record<TaskStatus, TaskStatus> = {
 };
 
 const STATUS_STYLE: Record<TaskStatus, string> = {
-  todo: "bg-surface-highest",
+  todo: "bg-zinc-200",
   in_progress: "bg-primary-container",
   in_review: "bg-orange-200",
-  done: "bg-tertiary-container",
+  done: "bg-emerald-200",
 };
 
 export function TaskCard({ task, onUpdate, onDelete }: Props) {
@@ -25,22 +25,24 @@ export function TaskCard({ task, onUpdate, onDelete }: Props) {
     <div className="flex items-center gap-4 p-4 bg-white border-2 border-black group">
       <button
         onClick={() => onUpdate({ status: NEXT[task.status] })}
-        className={`shrink-0 px-2 py-1 border-2 border-black text-[9px] font-black uppercase tracking-wider ${STATUS_STYLE[task.status]}`}
+        className={`shrink-0 px-2 py-1 border border-black text-[9px] font-black uppercase tracking-wider ${STATUS_STYLE[task.status]}`}
         title="Advance status"
       >
         {task.status.replace("_", " ")}
       </button>
       <div className="flex-1 min-w-0">
-        <p className={`text-sm font-medium ${task.status === "done" ? "line-through text-black/40" : ""}`}>
+        <p className={`text-sm font-medium ${task.status === "done" ? "line-through text-zinc-400" : ""}`}>
           {task.description}
         </p>
         {task.assignee && (
-          <span className="text-[10px] font-bold text-black/40 uppercase">→ {task.assignee}</span>
+          <span className="text-[10px] font-bold text-zinc-400 uppercase">
+            &rarr; {task.assignee}
+          </span>
         )}
       </div>
       <button
         onClick={onDelete}
-        className="shrink-0 opacity-0 group-hover:opacity-100 transition-opacity p-1 border-2 border-black hover:bg-secondary-container"
+        className="shrink-0 opacity-0 group-hover:opacity-100 transition-opacity p-1 border border-black hover:bg-red-100"
         title="Delete"
       >
         <span className="material-symbols-outlined text-sm">delete</span>

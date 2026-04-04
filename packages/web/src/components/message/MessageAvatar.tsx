@@ -13,14 +13,14 @@ const COLORS: Record<string, string> = {
 export function MessageAvatar({ sender }: Props) {
   if (sender.type === "user") {
     return (
-      <div className="w-10 h-10 bg-zinc-200 border-2 border-black shrink-0 flex items-center justify-center font-black text-sm">
+      <div className="w-10 h-10 bg-zinc-200 border-2 border-black shrink-0 flex items-center justify-center">
         U
       </div>
     );
   }
-  const bg = COLORS[sender.name] ?? "bg-surface-highest";
+  const bg = COLORS[sender.name] ?? "bg-secondary-fixed";
   return (
-    <div className={`w-10 h-10 ${bg} border-2 border-black shrink-0 flex items-center justify-center font-black text-xs uppercase`}>
+    <div className={`w-10 h-10 ${bg} border-2 border-black shrink-0 flex items-center justify-center font-black`}>
       {sender.name.slice(0, 2)}
     </div>
   );

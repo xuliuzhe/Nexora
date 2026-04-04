@@ -23,7 +23,7 @@ export function TaskFilters({ activeFilter, onFilterChange }: Props) {
           className={`px-3 py-1 text-[10px] font-black uppercase tracking-wider border-2 border-black transition-colors ${
             activeFilter === s.value
               ? "bg-primary-container text-black"
-              : "bg-white text-black/40 hover:bg-surface-high"
+              : "bg-white text-zinc-500 hover:bg-zinc-100"
           }`}
         >
           {s.label}

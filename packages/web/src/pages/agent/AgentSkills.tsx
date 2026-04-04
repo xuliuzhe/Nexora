@@ -9,7 +9,7 @@ export function AgentSkills({ agent }: AgentSkillsProps) {
     <div className="p-5">
       <h3 className="text-sm font-semibold mb-3">Available Tools ({agent.tools.length})</h3>
       {agent.tools.length === 0 ? (
-        <p className="text-sm text-black/40">No tools configured</p>
+        <p className="text-sm text-zinc-400">No tools configured</p>
       ) : (
         <div className="grid grid-cols-2 gap-2">
           {agent.tools.map((tool) => (

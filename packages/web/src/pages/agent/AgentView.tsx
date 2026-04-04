@@ -26,7 +26,7 @@ export function AgentView() {
 
   if (!agent || !name) {
     return (
-      <div className="flex items-center justify-center h-full text-black/40">
+      <div className="flex items-center justify-center h-full text-zinc-400">
         Agent not found
       </div>
     );

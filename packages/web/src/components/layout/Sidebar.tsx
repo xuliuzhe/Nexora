@@ -1,16 +1,14 @@
-import { SidebarHeader } from "./SidebarHeader";
-import { SidebarChannels } from "./SidebarChannels";
+import type React from "react";
 import { SidebarAgents } from "./SidebarAgents";
+import { SidebarChannels } from "./SidebarChannels";
+import { SidebarHeader } from "./SidebarHeader";
 import { SidebarUserFooter } from "./SidebarUserFooter";
-import { useWorkspace } from "../../stores/WorkspaceProvider";
 
 export function Sidebar() {
-  const { state } = useWorkspace();
-
   return (
-    <aside className="flex flex-col h-screen w-64 border-r-2 border-black bg-primary-container shrink-0">
+    <aside className="flex flex-col h-screen sticky top-0 overflow-y-auto w-64 border-r-2 border-black bg-primary-container shrink-0">
       <SidebarHeader />
-      <nav className="flex-1 overflow-y-auto px-2 space-y-6 pb-8 mt-6">
+      <nav className="flex-1 mt-6 px-2 space-y-6 pb-8">
         <SidebarChannels />
         {/* THREADS */}
         <SidebarSection title="Threads">
@@ -30,16 +28,25 @@ export function Sidebar() {
   );
 }
 
-export function SidebarSection({ title, children }: { title: string; children: React.ReactNode }) {
+export function SidebarSection({
+  title,
+  children,
+}: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <p className="px-3 text-[10px] font-black uppercase tracking-[0.2em] text-black/40 mb-2">{title}</p>
+      <p className="px-3 text-[10px] font-black uppercase tracking-[0.2em] text-black/40 mb-2">
+        {title}
+      </p>
       <div className="space-y-1">{children}</div>
     </div>
   );
 }
 
-function SidebarItem({ icon, label, badge }: { icon: string; label: string; badge?: string }) {
+function SidebarItem({
+  icon,
+  label,
+  badge,
+}: { icon: string; label: string; badge?: string }) {
   return (
     <div className="flex items-center justify-between px-3 py-1.5 text-black/80 hover:bg-white/50 cursor-pointer text-sm font-bold">
       <div className="flex items-center gap-3">

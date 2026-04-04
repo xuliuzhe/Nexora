@@ -4,12 +4,12 @@ interface Props { agent: AgentInfo }
 
 export function AgentTopBar({ agent }: Props) {
   return (
-    <header className="flex justify-between items-center px-6 py-4 border-b-2 border-black bg-surface sticky top-0 z-10">
+    <header className="flex justify-between items-center px-6 py-4 border-b-2 border-black bg-surface-bright sticky top-0 z-10">
       <div className="flex items-center gap-4">
-        <div className="font-headline font-black text-xl uppercase tracking-tight">
+        <div className="headline-font font-black text-xl uppercase tracking-tight">
           {agent.name}
         </div>
-        <div className={`w-2.5 h-2.5 border-2 border-black ${
+        <div className={`w-2.5 h-2.5 border border-black ${
           agent.status === "online" ? "bg-green-500" : agent.status === "busy" ? "bg-amber-400" : "bg-transparent"
         }`} />
       </div>

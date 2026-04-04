@@ -33,9 +33,9 @@ export function AgentWorkspace({ agentName }: AgentWorkspaceProps) {
   return (
     <div className="flex h-full">
       <div className="w-56 border-r-2 border-black overflow-y-auto p-3">
-        <h3 className="text-xs font-semibold uppercase text-black/40 mb-2">Memory Files</h3>
+        <h3 className="text-xs font-semibold uppercase text-zinc-400 mb-2">Memory Files</h3>
         {files.length === 0 ? (
-          <p className="text-xs text-black/40">No files</p>
+          <p className="text-xs text-zinc-400">No files</p>
         ) : (
           <ul className="space-y-0.5">
             {files.map((f) => (
@@ -45,7 +45,7 @@ export function AgentWorkspace({ agentName }: AgentWorkspaceProps) {
                   className={`w-full text-left px-2 py-1 text-xs truncate transition-colors ${
                     selectedFile === f
                       ? "bg-primary-container/20 font-medium"
-                      : "hover:bg-surface-high"
+                      : "hover:bg-zinc-100"
                   }`}
                 >
                   {f}
@@ -58,12 +58,12 @@ export function AgentWorkspace({ agentName }: AgentWorkspaceProps) {
       <div className="flex-1 overflow-y-auto p-4">
         {selectedFile ? (
           loading ? (
-            <div className="text-sm text-black/40">Loading...</div>
+            <div className="text-sm text-zinc-400">Loading...</div>
           ) : (
             <pre className="text-sm font-mono whitespace-pre-wrap leading-relaxed">{content}</pre>
           )
         ) : (
-          <div className="flex items-center justify-center h-full text-black/40 text-sm">
+          <div className="flex items-center justify-center h-full text-zinc-400 text-sm">
             Select a file to preview
           </div>
         )}

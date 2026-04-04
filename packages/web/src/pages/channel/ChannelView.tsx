@@ -49,7 +49,7 @@ export function ChannelView() {
 
   if (!channelId || !channel) {
     return (
-      <div className="flex items-center justify-center h-full text-black/40">
+      <div className="flex items-center justify-center h-full text-zinc-400">
         Select a channel to start
       </div>
     );
@@ -64,7 +64,7 @@ export function ChannelView() {
         <>
           <div className="flex-1 overflow-y-auto">
             {loading ? (
-              <div className="flex items-center justify-center h-32 text-black/40 text-sm">
+              <div className="flex items-center justify-center h-32 text-zinc-400 text-sm">
                 Loading messages...
               </div>
             ) : (

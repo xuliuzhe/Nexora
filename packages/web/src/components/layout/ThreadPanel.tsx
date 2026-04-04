@@ -23,16 +23,16 @@ export function ThreadPanel() {
   return (
     <aside className="w-[420px] border-l-2 border-black bg-white flex flex-col shrink-0">
       {/* Header */}
-      <div className="p-6 border-b-2 border-black flex justify-between items-center bg-surface-high">
+      <div className="p-6 border-b-2 border-black flex justify-between items-center bg-surface-container-high">
         <div>
-          <h3 className="font-headline font-black text-lg uppercase tracking-tight">Thread</h3>
-          <p className="text-[10px] font-bold text-black/40 tracking-wider">
+          <h3 className="headline-font font-black text-lg uppercase tracking-tight">Thread</h3>
+          <p className="text-[10px] font-bold text-zinc-500 tracking-wider">
             {channel?.name ?? ""}
           </p>
         </div>
         <button
           onClick={() => dispatch({ type: "CLOSE_THREAD" })}
-          className="p-1 border-2 border-black bg-white hover:bg-surface-high"
+          className="p-1 border-2 border-black bg-white hover:bg-error-container/10"
         >
           <span className="material-symbols-outlined">close</span>
         </button>
@@ -54,7 +54,7 @@ export function ThreadPanel() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") handleReply(); }}
-            className="w-full border-2 border-black px-4 py-2 text-sm font-medium focus:ring-0 focus:outline-none focus:shadow-[4px_4px_0_0_var(--color-primary-fixed)]"
+            className="w-full border-2 border-black px-4 py-2 text-sm font-medium focus:ring-0 focus:outline-none"
             placeholder="Reply to thread..."
           />
           <button

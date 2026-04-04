@@ -14,7 +14,7 @@ export function SidebarChannels() {
           to={`/channels/${ch.id}`}
           className={({ isActive }) =>
             isActive
-              ? "flex items-center gap-3 px-3 py-1.5 bg-primary-fixed border-2 border-black font-black text-black text-sm neo-shadow"
+              ? "flex items-center gap-3 px-3 py-1.5 bg-white border-2 border-black font-black text-black translate-x-1 translate-y-1 text-sm"
               : "flex items-center gap-3 px-3 py-1.5 text-black/80 hover:bg-white/50 cursor-pointer text-sm font-bold"
           }
         >

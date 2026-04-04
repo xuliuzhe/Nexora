@@ -12,20 +12,23 @@ export function SidebarAgents() {
           (ch) => ch.type === "dm" && ch.members.includes(agent.name),
         );
         const linkTo = dm ? `/channels/${dm.id}` : `/agents/${agent.name}`;
+        const isOffline = agent.status === "offline";
 
         return (
           <NavLink
             key={agent.name}
             to={linkTo}
             className={({ isActive }) =>
-              `flex items-center gap-3 px-3 py-1.5 text-sm font-bold cursor-pointer ${
+              [
+                "flex items-center gap-3 px-3 py-1.5 text-sm cursor-pointer",
                 isActive
-                  ? "bg-primary-fixed border-2 border-black font-black text-black neo-shadow"
-                  : "text-black/80 hover:bg-white/50"
-              }`
+                  ? "bg-white border-2 border-black font-black text-black translate-x-1 translate-y-1"
+                  : "text-black/80 hover:bg-white/50 font-bold",
+                isOffline ? "opacity-60" : "",
+              ].join(" ")
             }
           >
-            <div className={`w-2 h-2 border-2 border-black ${statusColor(agent.status)}`} />
+            <div className={`w-2 h-2 border border-black ${statusColor(agent.status)}`} />
             <span>{agent.name}</span>
           </NavLink>
         );
@@ -36,6 +39,6 @@ export function SidebarAgents() {
 
 function statusColor(status: string): string {
   if (status === "online") return "bg-green-500";
-  if (status === "busy") return "bg-amber-400";
+  if (status === "busy") return "bg-zinc-400";
   return "bg-transparent";
 }

@@ -41,9 +41,9 @@ export function TaskBoard({ channelId }: TaskBoardProps) {
       </div>
 
       {loading ? (
-        <div className="mt-8 text-center text-black/40 text-sm">Loading tasks...</div>
+        <div className="mt-8 text-center text-zinc-400 text-sm">Loading tasks...</div>
       ) : tasks.length === 0 ? (
-        <div className="mt-8 text-center text-black/40 text-sm">No tasks yet</div>
+        <div className="mt-8 text-center text-zinc-400 text-sm">No tasks yet</div>
       ) : (
         <div className="mt-4 space-y-2">
           {tasks.map((task) => (

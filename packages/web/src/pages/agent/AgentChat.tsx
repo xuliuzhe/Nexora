@@ -12,7 +12,7 @@ export function AgentChat({ agentName, dmChannelId }: AgentChatProps) {
 
   if (!dmChannelId) {
     return (
-      <div className="flex items-center justify-center h-full text-black/40 text-sm">
+      <div className="flex items-center justify-center h-full text-zinc-400 text-sm">
         No DM channel found for {agentName}
       </div>
     );
@@ -22,7 +22,7 @@ export function AgentChat({ agentName, dmChannelId }: AgentChatProps) {
     <div className="flex flex-col h-full">
       <div className="flex-1 overflow-y-auto">
         {loading ? (
-          <div className="flex items-center justify-center h-32 text-black/40 text-sm">
+          <div className="flex items-center justify-center h-32 text-zinc-400 text-sm">
             Loading...
           </div>
         ) : (

@@ -20,7 +20,7 @@ export function MessageItem({ message, compact, grouped, onOpenThread }: Props) 
     return (
       <div className="msg-row flex px-6 transition-colors">
         <div className="w-10 shrink-0 flex items-start justify-center pt-0.5">
-          <span className="msg-time-hidden text-[10px] text-black/40 opacity-0 transition-opacity select-none">{time}</span>
+          <span className="msg-time-hidden text-[10px] text-zinc-400 opacity-0 transition-opacity select-none">{time}</span>
         </div>
         <div className="flex-1 min-w-0 pl-4 py-[1px]">
           <div className="msg-md"><MarkdownRenderer content={message.content} /></div>
@@ -40,7 +40,7 @@ export function MessageItem({ message, compact, grouped, onOpenThread }: Props) 
               {agentInfo.description}
             </span>
           )}
-          <span className="text-[10px] text-black/40 ml-auto shrink-0">{time}</span>
+          <span className="text-[10px] text-zinc-400 ml-auto shrink-0">{time}</span>
         </div>
         <div className="msg-md"><MarkdownRenderer content={message.content} /></div>
         {!compact && (message.replyCount ?? 0) > 0 && onOpenThread && (

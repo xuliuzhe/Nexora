@@ -14,7 +14,7 @@ export function CodeBlock({ language, code }: Props) {
   return (
     <div className="my-2 border-2 border-black relative group">
       <div className="absolute right-2 top-2 opacity-0 group-hover:opacity-100 transition-opacity z-10">
-        <button onClick={handleCopy} className="bg-zinc-800 border-2 border-black px-2 py-1 text-[9px] uppercase font-bold text-white">
+        <button onClick={handleCopy} className="bg-zinc-800 border border-zinc-700 px-2 py-1 text-[9px] uppercase font-bold text-white">
           {copied ? "Copied" : "Copy"}
         </button>
       </div>

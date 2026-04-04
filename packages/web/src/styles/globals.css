@@ -1,44 +1,83 @@
 @import "tailwindcss";
 
 @theme {
-  /* Neo-Brutalist Ledger palette */
+  /* ── Colors: 1:1 match with design/code.html tailwind.config ── */
   --color-primary: #706500;
   --color-primary-container: #ffeb3b;
-  --color-primary-dim: #f0dc2b;
-  --color-surface: #fffbff;
-  --color-surface-dim: #e8e3cb;
-  --color-surface-low: #fff9e6;
-  --color-surface-high: #f3eed8;
-  --color-surface-highest: #ede9d1;
-  --color-on-surface: #3a382c;
-  --color-outline: #848172;
-  --color-outline-var: #bdb9a9;
-  --color-error: #be2d06;
+  --color-primary-dim: #625900;
+  --color-primary-fixed: #ffeb3b;
+  --color-primary-fixed-dim: #f0dc2b;
+  --color-on-primary: #ffffff;
+  --color-on-primary-container: #5f5600;
+  --color-on-primary-fixed: #4b4400;
+  --color-on-primary-fixed-variant: #6a6000;
+  --color-inverse-primary: #ffeb3b;
+
   --color-secondary: #b33263;
   --color-secondary-container: #ffc1d0;
+  --color-secondary-dim: #a32557;
+  --color-secondary-fixed: #ffc1d0;
+  --color-secondary-fixed-dim: #ffadc2;
+  --color-on-secondary: #ffffff;
+  --color-on-secondary-container: #8c0f46;
+  --color-on-secondary-fixed: #6c0033;
+  --color-on-secondary-fixed-variant: #991c4f;
+
   --color-tertiary: #4d6e00;
   --color-tertiary-container: #cefa7c;
-  --color-primary-fixed: #ffeb3b;
-  --color-surface-bright: #fffbff;
-  --color-surface-lowest: #ffffff;
-  --color-surface-container: #f9f4df;
-  --color-surface-container-high: #f3eed8;
-  --color-surface-container-lowest: #ffffff;
-  --color-surface-variant: #ede9d1;
-  --color-on-surface-variant: #676557;
-  --color-inverse-surface: #0f0e05;
-  --color-inverse-primary: #ffeb3b;
-  --color-primary-fixed-dim: #f0dc2b;
-  --color-secondary-fixed: #ffc1d0;
-  --color-secondary-dim: #a32557;
   --color-tertiary-dim: #446100;
   --color-tertiary-fixed: #cefa7c;
-  --color-error-container: #f95630;
-  --color-surface-tint: #706500;
+  --color-tertiary-fixed-dim: #c0eb70;
+  --color-on-tertiary: #ffffff;
+  --color-on-tertiary-container: #425f00;
+  --color-on-tertiary-fixed: #344c00;
+  --color-on-tertiary-fixed-variant: #4a6a00;
 
+  --color-error: #be2d06;
+  --color-error-container: #f95630;
+  --color-error-dim: #b92902;
+  --color-on-error: #ffffff;
+  --color-on-error-container: #520c00;
+
+  --color-surface: #fffbff;
+  --color-surface-bright: #fffbff;
+  --color-surface-dim: #e8e3cb;
+  --color-surface-variant: #ede9d1;
+  --color-surface-tint: #706500;
+  --color-surface-container: #f9f4df;
+  --color-surface-container-low: #fff9e6;
+  --color-surface-container-high: #f3eed8;
+  --color-surface-container-highest: #ede9d1;
+  --color-surface-container-lowest: #ffffff;
+  --color-on-surface: #3a382c;
+  --color-on-surface-variant: #676557;
+  --color-on-background: #3a382c;
+  --color-background: #fffbff;
+  --color-inverse-surface: #0f0e05;
+  --color-inverse-on-surface: #a09d8d;
+
+  --color-outline: #848172;
+  --color-outline-variant: #bdb9a9;
+
+  /* ── Border radius: 0px by default (Neo-Brutalism) ── */
+  --radius-sm: 0px;
+  --radius: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+  --radius-3xl: 0px;
+  --radius-4xl: 0px;
+
+  /* ── Fonts ── */
   --font-headline: "Space Grotesk", sans-serif;
   --font-body: "Inter", sans-serif;
   --font-mono: "Cascadia Code", "Fira Code", Consolas, monospace;
+}
+
+/* headline-font class — matches code.html exactly */
+.headline-font {
+  font-family: 'Space Grotesk', sans-serif;
 }
 
 .material-symbols-outlined {
@@ -66,8 +105,8 @@ html, body, #root {
 
 /* Scrollbar — brutalist: black square thumb */
 ::-webkit-scrollbar { width: 8px; }
-::-webkit-scrollbar-track { background: var(--color-surface); }
-::-webkit-scrollbar-thumb { background: #000; border-radius: 0; }
+::-webkit-scrollbar-track { background: #fffbff; }
+::-webkit-scrollbar-thumb { background: #000000; border-radius: 0px; }
 
 /* Neo-Brutalist button shadow */
 .neo-shadow {
@@ -89,7 +128,7 @@ html, body, #root {
   outline: none;
 }
 .neo-input:focus {
-  background: var(--color-surface-lowest);
+  background: var(--color-surface-container-lowest);
   box-shadow: 4px 4px 0 0 var(--color-primary-fixed);
 }
 
@@ -139,7 +178,7 @@ html, body, #root {
 }
 
 /* Message row hover */
-.msg-row:hover { background: var(--color-surface-low); }
+.msg-row:hover { background: var(--color-surface-container-low); }
 .msg-row:hover .msg-time-hidden { opacity: 1; }
 .msg-row .msg-hover-actions { opacity: 0; }
 .msg-row:hover .msg-hover-actions { opacity: 1; }
