@@ -44,9 +44,15 @@ All non-existent CSS variable references must be replaced with design system tok
 | `text-sidebar-text` | `text-black` | Sidebar text is black |
 | `text-text-primary` | `text-on-surface` | Main text color `#3a382c` |
 | `text-text-muted` | `text-black/40` | Muted text per sidebar section headers |
+| `text-zinc-400` | `text-black/40` | Muted/placeholder text → design system token |
+| `text-zinc-500` | `text-on-surface/60` | Secondary text → design system token |
+| `placeholder:text-zinc-400` | `placeholder:text-black/40` | Input placeholder text |
 | `bg-gray-100` | `bg-surface-high` | Use design system surface token |
 | `hover:bg-zinc-100` | `hover:bg-surface-high` | Use design system hover token |
 | `rounded` (on cards/containers) | remove (0px is default) | "The Sharp Edge" rule |
+| `font-[Space_Grotesk]` | `font-headline` | Use Tailwind font family token |
+| `bg-[#fffbff]` | `bg-surface` | Use design system surface token |
+| `focus-within:ring-*` / `ring-*` | `focus-within:shadow-[4px_4px_0_0_var(--color-primary-fixed)]` | Hard shadow replaces ring |
 
 ## Solution
 
@@ -54,8 +60,9 @@ All non-existent CSS variable references must be replaced with design system tok
 
 **File: `packages/web/src/styles/globals.css`**
 
-1. Add missing CSS variable to `@theme`:
+1. Add missing CSS variables to `@theme`:
    - `--color-primary-fixed: #ffeb3b` (used in focus shadows and active accents, referenced in DESIGN.md but missing from current `@theme`)
+   - `--color-surface-lowest: #ffffff` (used in `.neo-input` focus state; DESIGN.md calls this `surface-container-lowest`)
 
 2. Existing `.neo-shadow` class (already defined in `globals.css`): keep as-is. Its current behavior — `:active { transform: translate(2px, 2px); box-shadow: none }` — simulates "pressing into" the surface, which matches DESIGN.md's "physical press" language.
 
@@ -127,7 +134,7 @@ All non-existent CSS variable references must be replaced with design system tok
 **Files: `Sidebar.tsx`, `SidebarHeader.tsx`, `SidebarChannels.tsx`, `SidebarAgents.tsx`, `SidebarUserFooter.tsx`**
 
 - Brand title: `NEXORA` in uppercase + `font-headline` + `font-black`
-- Active nav item: `bg-white border-2 border-black font-black text-black translate-x-1 translate-y-1` (follows HTML reference pattern — white bg to contrast against yellow sidebar)
+- Active nav item: per DESIGN.md, use `primary-fixed` (yellow) background: `bg-primary-fixed border-2 border-black font-black text-black`. Note: DESIGN.md takes precedence over `code.html` which uses white background.
 - Inactive hover: `hover:bg-white/50`
 - Section headers: `text-[10px] font-black uppercase tracking-[0.2em] text-black/40`
 - Footer: `border-t-2 border-black`
@@ -140,10 +147,10 @@ All non-existent CSS variable references must be replaced with design system tok
 
 - TopBar title: `font-headline font-black text-xl uppercase tracking-tight`
 - Tab active state: `border-b-2 border-primary-container` underline indicator, `font-medium text-black`
-- Tab inactive: `text-zinc-500 hover:text-black`
-- Message input container: `bg-white border-2 border-black`, on `focus-within`: add `shadow-[4px_4px_0_0_var(--color-primary-fixed)]`, remove any `ring-*` classes
+- Tab inactive: `text-on-surface/60 hover:text-black` (use design system token, not `text-zinc-*`)
+- Message input container: `bg-white border-2 border-black`, on `focus-within`: replace `focus-within:ring-4 ring-primary-container/30` with `focus-within:shadow-[4px_4px_0_0_var(--color-primary-fixed)]`
 - Send button: `neo-btn-primary` style (yellow bg, hard shadow, hover offset)
-- Replace any `hover:bg-zinc-100` with `hover:bg-surface-high`
+- Apply global variable replacement map across all files — in particular `font-[Space_Grotesk]` → `font-headline` and `bg-[#fffbff]` → `bg-surface` in `ChannelTopBar.tsx` and `ChannelTabs.tsx`
 
 ### Phase 4: Agent Page
 
@@ -171,7 +178,7 @@ All non-existent CSS variable references must be replaced with design system tok
 
 ### Phase 6: Settings Page (Full Restyle)
 
-**File: Settings route file(s)**
+**File: `packages/web/src/pages/settings/SettingsPage.tsx`**
 
 - Remove ALL inline `style={{}}` attributes
 - Replace with Tailwind classes using design system tokens:
