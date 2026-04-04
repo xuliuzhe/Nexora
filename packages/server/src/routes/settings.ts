@@ -1,10 +1,12 @@
 import { Hono } from "hono";
 import type { ToolRegistry } from "../engine/tools/registry.js";
 import type { AgentRegistry } from "../agent/registry.js";
+import type { AgentStatusManager } from "../services/agentStatus.js";
 
 export interface SettingsRouteDeps {
   toolRegistry: ToolRegistry;
   agentRegistry: AgentRegistry;
+  agentStatus?: AgentStatusManager;
   llmInfo?: {
     cheap?: { provider: string; model: string; baseUrl?: string };
     expensive?: { provider: string; model: string; baseUrl?: string };
@@ -66,6 +68,7 @@ export function createAgentsRoutes(deps?: SettingsRouteDeps) {
         description: a.description,
         model: a.model,
         tools: a.tools,
+        status: deps.agentStatus?.getStatus(a.name) ?? "online",
       }));
       return c.json(agents);
     });

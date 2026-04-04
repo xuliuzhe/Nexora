@@ -16,11 +16,15 @@ import { loadAgentsFromDirectory } from "./agent/loader.js";
 import { AgentExecutor } from "./services/agentExecutor.js";
 import { createAgentTool } from "./engine/tools/agentTool/agentTool.js";
 import { createLarkTools } from "./lark/tools.js";
-import { getMemoryDir } from "./storage/paths.js";
+import { getMemoryDir, getChannelsDir, getTasksDir } from "./storage/paths.js";
 import { loadWorkflowsFromDir } from "./workflow/parser.js";
 import { WorkflowExecutor } from "./workflow/executor.js";
 import { createWorkflowTool } from "./engine/tools/workflowTool/workflowTool.js";
 import { CostTracker } from "./cost/tracker.js";
+import { ChannelStore } from "./storage/channel.js";
+import { TaskStore } from "./storage/task.js";
+import { AgentStatusManager } from "./services/agentStatus.js";
+import { ChannelService } from "./services/channelService.js";
 
 // ---------------------------------------------------------------------------
 // Settings types
@@ -52,6 +56,14 @@ export interface BootstrapResult {
   agentRegistry: AgentRegistry;
   toolRegistry: ToolRegistry;
   costTracker: CostTracker;
+  channelStore: ChannelStore;
+  taskStore: TaskStore;
+  agentStatus: AgentStatusManager;
+  channelService: ChannelService;
+  llmInfo: {
+    cheap: { provider: string; model: string; baseUrl?: string };
+    expensive: { provider: string; model: string; baseUrl?: string };
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -216,7 +228,80 @@ export async function bootstrap(): Promise<BootstrapResult> {
   const costTracker = new CostTracker();
   console.log("[bootstrap] CostTracker 已创建");
 
+  // 9. Create Channel/Task stores and service
+  const channelStore = new ChannelStore(getChannelsDir());
+  const taskStore = new TaskStore(getTasksDir());
+  const agentStatus = new AgentStatusManager();
+
+  // Initialize agent statuses
+  const agentNames = [...new Set(agentRegistry.list().map((a) => a.name))];
+  agentStatus.initializeAll(agentNames);
+
+  const channelService = new ChannelService({
+    channelStore,
+    taskStore,
+    agentExecutor,
+    agentRegistry,
+    agentStatus,
+  });
+
+  // 10. Ensure default #all channel exists + DM channels for each agent
+  await ensureDefaultChannels(channelStore, agentNames);
+
   console.log("[bootstrap] 初始化完成");
 
-  return { agentExecutor, agentRegistry, toolRegistry, costTracker };
+  return {
+    agentExecutor,
+    agentRegistry,
+    toolRegistry,
+    costTracker,
+    channelStore,
+    taskStore,
+    agentStatus,
+    channelService,
+    llmInfo: {
+      cheap: {
+        provider: cheapConfig.provider,
+        model: cheapConfig.model,
+        baseUrl: cheapConfig.baseUrl,
+      },
+      expensive: {
+        provider: expensiveConfig.provider,
+        model: expensiveConfig.model,
+        baseUrl: expensiveConfig.baseUrl,
+      },
+    },
+  };
+}
+
+async function ensureDefaultChannels(
+  store: ChannelStore,
+  agentNames: string[],
+): Promise<void> {
+  const existing = await store.list();
+  const existingNames = new Set(existing.map((ch) => ch.name));
+
+  // Create #all channel with all agents
+  if (!existingNames.has("#all")) {
+    await store.create({
+      name: "#all",
+      type: "channel",
+      description: "所有成员的默认频道",
+      members: ["user", ...agentNames],
+    });
+    console.log("[bootstrap] 已创建默认频道 #all");
+  }
+
+  // Create DM channel for each agent
+  for (const name of agentNames) {
+    const dmName = `DM:${name}`;
+    if (!existingNames.has(dmName)) {
+      await store.create({
+        name: dmName,
+        type: "dm",
+        members: ["user", name],
+      });
+      console.log(`[bootstrap] 已创建 DM 频道 ${dmName}`);
+    }
+  }
 }

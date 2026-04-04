@@ -1,6 +1,5 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { chatRoutes, createChatRoutes } from "./routes/chat.js";
 import { proposalRoutes } from "./routes/proposals.js";
 import {
   settingsRoutes,
@@ -13,8 +12,12 @@ import {
 import { tracesRoutes } from "./routes/traces.js";
 import { workflowsRoutes } from "./routes/workflows.js";
 import { costRoutes, createCostRoutes } from "./routes/cost.js";
+import { createChannelRoutes } from "./routes/channels.js";
+import { createTaskRoutes } from "./routes/tasks.js";
+import { createAgentWorkspaceRoutes } from "./routes/agentWorkspace.js";
 import { bootstrap } from "./bootstrap.js";
 import { websocketHandler, broadcast } from "./routes/ws.js";
+import { getMemoryDir } from "./storage/paths.js";
 
 export { broadcast };
 
@@ -24,7 +27,7 @@ const rootInfo = {
   status: "running",
   endpoints: {
     health: "/health",
-    chat: "/api/chat/conversations",
+    channels: "/api/channels",
     agents: "/api/agents",
     tools: "/api/tools",
     workflows: "/api/workflows",
@@ -42,7 +45,6 @@ app.get("/", (c) => c.json(rootInfo));
 app.get("/health", (c) => c.json({ status: "ok", version: "0.2.0" }));
 
 // Start with echo routes (used by tests that import `app` directly)
-app.route("/api/chat", chatRoutes);
 app.route("/api/proposals", proposalRoutes);
 app.route("/api/settings", settingsRoutes);
 app.route("/api/tools", toolsRoutes);
@@ -76,17 +78,12 @@ async function start() {
   try {
     const deps = await bootstrap();
 
-    // Replace chat routes with real LLM-backed routes
-    const realChatRoutes = createChatRoutes({
-      agentExecutor: deps.agentExecutor,
-      agentRegistry: deps.agentRegistry,
-    });
-
     // Settings/tools/agents routes with real deps
     const settingsDeps = {
       toolRegistry: deps.toolRegistry,
       agentRegistry: deps.agentRegistry,
-      llmInfo: (deps as any).llmInfo,
+      llmInfo: deps.llmInfo,
+      agentStatus: deps.agentStatus,
     };
     const realSettingsRoutes = createSettingsRoutes(settingsDeps);
     const realToolsRoutes = createToolsRoutes(settingsDeps);
@@ -95,14 +92,44 @@ async function start() {
     // Cost routes with real CostTracker
     const realCostRoutes = createCostRoutes({ costTracker: deps.costTracker });
 
+    // Channel routes
+    const channelRoutes = createChannelRoutes({
+      channelStore: deps.channelStore,
+      channelService: deps.channelService,
+    });
+
+    // Task routes (mounted per channel)
+    const taskRoutes = createTaskRoutes({
+      taskStore: deps.taskStore,
+      agentRegistry: deps.agentRegistry,
+    });
+
+    // Agent workspace routes
+    const workspaceRoutes = createAgentWorkspaceRoutes({
+      memoryDir: getMemoryDir(),
+    });
+
     // Create a new app with the real routes
     const realApp = new Hono();
+
+    // Wire agent status changes → WS broadcast
+    deps.agentStatus.onStatusChange((name, status) => {
+      broadcast({
+        type: "agent_status",
+        taskId: name,
+        timestamp: Date.now(),
+        data: { name, status },
+      });
+    });
+
     realApp.use("*", cors());
     realApp.get("/", (c) => c.json(rootInfo));
     realApp.get("/health", (c) =>
       c.json({ status: "ok", version: "0.2.0" }),
     );
-    realApp.route("/api/chat", realChatRoutes);
+    realApp.route("/api/channels", channelRoutes);
+    realApp.route("/api/channels/:channelId/tasks", taskRoutes);
+    realApp.route("/api/agents", workspaceRoutes);
     realApp.route("/api/proposals", proposalRoutes);
     realApp.route("/api/settings", realSettingsRoutes);
     realApp.route("/api/tools", realToolsRoutes);

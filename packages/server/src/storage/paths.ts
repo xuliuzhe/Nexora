@@ -5,8 +5,9 @@ function getDataDir() {
 }
 
 export { getDataDir };
-export function getConversationsDir() { return join(getDataDir(), "conversations"); }
 export function getMemoryDir() { return join(getDataDir(), "memory"); }
 export function getTracesDir() { return join(getDataDir(), "traces"); }
 export function getCostDir() { return join(getDataDir(), "cost"); }
 export function getProposalsDir() { return join(getDataDir(), "proposals"); }
+export function getChannelsDir() { return join(getDataDir(), "channels"); }
+export function getTasksDir() { return join(getDataDir(), "tasks"); }
