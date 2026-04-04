@@ -389,7 +389,7 @@ const UpdateAgentSchema = z.object({
 
 ### 保持不变
 
-- `ChannelMeta`、`ChannelMessage`、`Task`
+- `ChannelMeta`（新增 `archived?: boolean` 可选字段）、`ChannelMessage`、`Task`
 - `Message`、`ToolCall`、`ToolResult`、`MessageRole`
 - `AgentConfig`（`AgentConfigSchema`）
 
@@ -427,7 +427,7 @@ packages/server/src/
 ├── storage/
 │   └── channel.ts           # 修改：新增 update/delete/getThreadSummaries + incrementReplyCount 加锁
 ├── engine/agent/
-│   └── registry.ts          # 修改：新增 remove(name) 方法
+│   └── registry.ts          # 修改：新增 remove(name) 方法（注：实际路径可能为 agent/registry.ts，实施时以 codebase 实际路径为准）
 ├── services/
 │   └── agentManager.ts      # 新建：Agent 热加载/更新/删除逻辑
 └── bootstrap.ts             # 修改：移除 ConversationStore，注册新路由
