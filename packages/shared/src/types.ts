@@ -45,9 +45,64 @@ export interface WSMessage {
     | "tool_result"
     | "agent_event"
     | "workflow_step"
+    | "channel_message"
+    | "agent_status"
+    | "task_update"
     | "done"
     | "error";
   taskId: string;
   timestamp: number;
   data: unknown;
 }
+
+// ---------------------------------------------------------------------------
+// Channel model
+// ---------------------------------------------------------------------------
+
+export type ChannelType = "channel" | "dm";
+
+export interface ChannelMeta {
+  _meta: true;
+  id: string;
+  name: string;
+  type: ChannelType;
+  description?: string;
+  members: string[];
+  createdAt: string;
+  archived?: boolean;
+}
+
+export interface ChannelMessage {
+  id: string;
+  channelId: string;
+  parentId?: string;
+  sender: { type: "user" | "agent"; name: string };
+  content: string;
+  mentions: string[];
+  role: MessageRole;
+  createdAt: string;
+  replyCount?: number;
+}
+
+// ---------------------------------------------------------------------------
+// Task model
+// ---------------------------------------------------------------------------
+
+export type TaskStatus = "todo" | "in_progress" | "in_review" | "done";
+
+export interface Task {
+  id: number;
+  channelId: string;
+  status: TaskStatus;
+  description: string;
+  assignee?: string;
+  sourceMessageId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// Agent status
+// ---------------------------------------------------------------------------
+
+export type AgentStatus = "online" | "busy" | "offline";

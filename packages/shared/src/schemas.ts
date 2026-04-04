@@ -53,6 +53,92 @@ export const MemorySchema = z.object({
   content: z.string(),
 });
 
+// ---------------------------------------------------------------------------
+// Channel schemas
+// ---------------------------------------------------------------------------
+
+export const ChannelMetaSchema = z.object({
+  _meta: z.literal(true),
+  id: z.string(),
+  name: z.string(),
+  type: z.enum(["channel", "dm"]),
+  description: z.string().optional(),
+  members: z.array(z.string()),
+  createdAt: z.string(),
+  archived: z.boolean().optional(),
+});
+
+export const ChannelMessageSchema = z.object({
+  id: z.string(),
+  channelId: z.string(),
+  parentId: z.string().optional(),
+  sender: z.object({
+    type: z.enum(["user", "agent"]),
+    name: z.string(),
+  }),
+  content: z.string(),
+  mentions: z.array(z.string()).default([]),
+  role: z.enum(["user", "assistant", "system", "tool"]),
+  createdAt: z.string(),
+  replyCount: z.number().optional(),
+});
+
+export const SendMessageSchema = z.object({
+  content: z.string().min(1),
+  parentId: z.string().optional(),
+  asTask: z.boolean().optional(),
+});
+
+// ---------------------------------------------------------------------------
+// Task schemas
+// ---------------------------------------------------------------------------
+
+export const TaskStatusSchema = z.enum(["todo", "in_progress", "in_review", "done"]);
+
+export const TaskSchema = z.object({
+  id: z.number(),
+  channelId: z.string(),
+  status: TaskStatusSchema,
+  description: z.string(),
+  assignee: z.string().optional(),
+  sourceMessageId: z.string().optional(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const CreateTaskSchema = z.object({
+  description: z.string().min(1),
+  assignee: z.string().optional(),
+  sourceMessageId: z.string().optional(),
+});
+
+export const UpdateTaskSchema = z.object({
+  status: TaskStatusSchema.optional(),
+  description: z.string().optional(),
+  assignee: z.string().optional(),
+});
+
+// ---------------------------------------------------------------------------
+// Channel creation
+// ---------------------------------------------------------------------------
+
+export const CreateChannelSchema = z.object({
+  name: z.string().min(1),
+  type: z.enum(["channel", "dm"]).default("channel"),
+  description: z.string().optional(),
+  members: z.array(z.string()).default([]),
+});
+
+export const UpdateChannelSchema = z.object({
+  name: z.string().min(1).optional(),
+  description: z.string().optional(),
+  members: z.array(z.string()).optional(),
+});
+
+// ---------------------------------------------------------------------------
+// Inferred types
+// ---------------------------------------------------------------------------
+
 export type AgentConfig = z.infer<typeof AgentConfigSchema>;
 export type WorkflowDef = z.infer<typeof WorkflowDefSchema>;
 export type WorkflowStep = z.infer<typeof WorkflowStepSchema>;
