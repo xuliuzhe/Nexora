@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useApp } from "../../App";
 import { useThreads } from "../../hooks/useThreads";
+import { CreateAgentModal } from "../modals/CreateAgentModal";
 import { CreateChannelModal } from "../modals/CreateChannelModal";
 import { SidebarFooter } from "./SidebarFooter";
 import { SidebarSection } from "./SidebarSection";
@@ -18,8 +19,9 @@ function formatRelativeTime(iso: string): string {
 }
 
 export function Sidebar() {
-  const { channels, agents, refreshChannels, onWS } = useApp();
+  const { channels, agents, refreshChannels, refreshAgents, onWS } = useApp();
   const [showCreateChannel, setShowCreateChannel] = useState(false);
+  const [showCreateAgent, setShowCreateAgent] = useState(false);
   const { channelId } = useParams();
   const navigate = useNavigate();
 
@@ -34,7 +36,6 @@ export function Sidebar() {
   useEffect(() => onWS(threadsWS), [onWS, threadsWS]);
 
   const regularChannels = channels.filter((c) => c.type === "channel");
-  const dmChannels = channels.filter((c) => c.type === "dm");
 
   return (
     <aside className="w-[260px] shrink-0 bg-sidebar-bg thick-border-r flex flex-col h-full z-40">
@@ -119,17 +120,13 @@ export function Sidebar() {
           count={agents.length}
           open={agentsOpen}
           onToggle={() => setAgentsOpen(!agentsOpen)}
-          onAdd={() => {}}
+          onAdd={() => setShowCreateAgent(true)}
         >
           {agents.map((agent) => {
-            // Find the DM channel for this agent
-            const dm = dmChannels.find(
-              (c) => c.name === `DM:${agent.name}` || c.members.includes(agent.name),
-            );
             return (
               <button
                 key={agent.name}
-                onClick={() => dm && navigate(`/channel/${dm.id}`)}
+                onClick={() => navigate(`/agent/${agent.name}`)}
                 className="w-full text-left px-6 py-1 flex items-center gap-2 text-sm cursor-pointer hover:bg-black/5"
               >
                 <div
@@ -178,6 +175,12 @@ export function Sidebar() {
           agents={agents}
           onClose={() => setShowCreateChannel(false)}
           onCreated={() => refreshChannels()}
+        />
+      )}
+      {showCreateAgent && (
+        <CreateAgentModal
+          onClose={() => setShowCreateAgent(false)}
+          onCreated={() => refreshAgents()}
         />
       )}
     </aside>
