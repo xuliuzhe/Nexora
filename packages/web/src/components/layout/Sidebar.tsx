@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useApp } from "../../App";
+import { CreateChannelModal } from "../modals/CreateChannelModal";
 import { SidebarFooter } from "./SidebarFooter";
 import { SidebarSection } from "./SidebarSection";
 
 export function Sidebar() {
-  const { channels, agents } = useApp();
+  const { channels, agents, refreshChannels } = useApp();
+  const [showCreateChannel, setShowCreateChannel] = useState(false);
   const { channelId } = useParams();
   const navigate = useNavigate();
 
@@ -45,7 +47,7 @@ export function Sidebar() {
           count={regularChannels.length}
           open={channelsOpen}
           onToggle={() => setChannelsOpen(!channelsOpen)}
-          onAdd={() => {}}
+          onAdd={() => setShowCreateChannel(true)}
         >
           {regularChannels.map((ch) => {
             const isActive = ch.id === channelId || (!channelId && ch === regularChannels[0]);
@@ -134,6 +136,13 @@ export function Sidebar() {
       </nav>
 
       <SidebarFooter />
+      {showCreateChannel && (
+        <CreateChannelModal
+          agents={agents}
+          onClose={() => setShowCreateChannel(false)}
+          onCreated={() => refreshChannels()}
+        />
+      )}
     </aside>
   );
 }
