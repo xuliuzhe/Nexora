@@ -1,65 +1,82 @@
 @import "tailwindcss";
 
 @theme {
-  /* ── Colors: 1:1 match with design/code.html tailwind.config ── */
-  --color-primary: #706500;
-  --color-primary-container: #ffeb3b;
-  --color-primary-dim: #625900;
-  --color-primary-fixed: #ffeb3b;
-  --color-primary-fixed-dim: #f0dc2b;
-  --color-on-primary: #ffffff;
-  --color-on-primary-container: #5f5600;
-  --color-on-primary-fixed: #4b4400;
-  --color-on-primary-fixed-variant: #6a6000;
-  --color-inverse-primary: #ffeb3b;
+  /* === Primary === */
+  --color-primary: #6c5e00;
+  --color-primary-container: #ffe200;
+  --color-primary-dim: #5d4f00;
+  --color-primary-fixed: #ffe323;
+  --color-primary-fixed-dim: #e0c700;
 
-  --color-secondary: #b33263;
+  /* === Secondary (Pink) === */
+  --color-secondary: #E11284;
   --color-secondary-container: #ffc1d0;
   --color-secondary-dim: #a32557;
   --color-secondary-fixed: #ffc1d0;
   --color-secondary-fixed-dim: #ffadc2;
+
+  /* === Tertiary === */
+  --color-tertiary: #ac2471;
+  --color-tertiary-container: #ffd7e5;
+  --color-tertiary-fixed: #ffd8e6;
+  --color-tertiary-fixed-dim: #ffb0d0;
+
+  /* === Surface === */
+  --color-surface: #fafaf5;
+  --color-surface-bright: #fafaf5;
+  --color-surface-dim: #dadad5;
+  --color-surface-container: #eeeee9;
+  --color-surface-container-low: #f4f4ef;
+  --color-surface-container-high: #e8e8e3;
+  --color-surface-container-highest: #e3e3de;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-variant: #e3e3de;
+  --color-surface-tint: #6c5e00;
+
+  /* === Background === */
+  --color-background: #fafaf5;
+
+  /* === On-colors === */
+  --color-on-surface: #1a1c19;
+  --color-on-surface-variant: #4b4732;
+  --color-on-background: #1a1c19;
+  --color-on-primary: #ffffff;
+  --color-on-primary-container: #726400;
   --color-on-secondary: #ffffff;
   --color-on-secondary-container: #8c0f46;
-  --color-on-secondary-fixed: #6c0033;
-  --color-on-secondary-fixed-variant: #991c4f;
-
-  --color-tertiary: #4d6e00;
-  --color-tertiary-container: #cefa7c;
-  --color-tertiary-dim: #446100;
-  --color-tertiary-fixed: #cefa7c;
-  --color-tertiary-fixed-dim: #c0eb70;
   --color-on-tertiary: #ffffff;
-  --color-on-tertiary-container: #425f00;
-  --color-on-tertiary-fixed: #344c00;
-  --color-on-tertiary-fixed-variant: #4a6a00;
-
-  --color-error: #be2d06;
-  --color-error-container: #f95630;
-  --color-error-dim: #b92902;
+  --color-on-tertiary-container: #b32b76;
   --color-on-error: #ffffff;
-  --color-on-error-container: #520c00;
+  --color-on-error-container: #93000a;
 
-  --color-surface: #fffbff;
-  --color-surface-bright: #fffbff;
-  --color-surface-dim: #e8e3cb;
-  --color-surface-variant: #ede9d1;
-  --color-surface-tint: #706500;
-  --color-surface-container: #f9f4df;
-  --color-surface-container-low: #fff9e6;
-  --color-surface-container-high: #f3eed8;
-  --color-surface-container-highest: #ede9d1;
-  --color-surface-container-lowest: #ffffff;
-  --color-on-surface: #3a382c;
-  --color-on-surface-variant: #676557;
-  --color-on-background: #3a382c;
-  --color-background: #fffbff;
-  --color-inverse-surface: #0f0e05;
-  --color-inverse-on-surface: #a09d8d;
+  /* === Error === */
+  --color-error: #ba1a1a;
+  --color-error-container: #ffdad6;
+  --color-error-dim: #b92902;
 
-  --color-outline: #848172;
-  --color-outline-variant: #bdb9a9;
+  /* === Outline === */
+  --color-outline: #7d775f;
+  --color-outline-variant: #cec7aa;
 
-  /* ── Border radius: 0px by default (Neo-Brutalism) ── */
+  /* === Inverse === */
+  --color-inverse-surface: #2f312e;
+  --color-inverse-on-surface: #f1f1ec;
+  --color-inverse-primary: #e0c700;
+
+  /* === Accent (Brutalist) === */
+  --color-sidebar-bg: #FFD500;
+  --color-active-pink: #E11284;
+  --color-main-bg: #FFF9E6;
+  --color-cyan-accent: #00FFFF;
+  --color-code-bg: #1E1E1E;
+  --color-send-bg: #FFE5F0;
+  --color-avatar-purple: #C9B1FF;
+  --color-highlight-yellow: #FFF4B0;
+
+  /* === Border === */
+  --border-width-thick: 2.5px;
+
+  /* === Border Radius (all 0 for Neo-Brutalism) === */
   --radius-sm: 0px;
   --radius: 0px;
   --radius-md: 0px;
@@ -69,146 +86,76 @@
   --radius-3xl: 0px;
   --radius-4xl: 0px;
 
-  /* ── Fonts ── */
+  /* === Font Family === */
   --font-headline: "Space Grotesk", sans-serif;
   --font-body: "Inter", sans-serif;
-  --font-mono: "Cascadia Code", "Fira Code", Consolas, monospace;
+  --font-label: "Inter", sans-serif;
+  --font-mono: "JetBrains Mono", "Fira Code", monospace;
 }
 
-/* headline-font class — matches code.html exactly */
-.headline-font {
-  font-family: 'Space Grotesk', sans-serif;
+/* === Base Styles === */
+* {
+  border-radius: 0 !important;
 }
 
-.material-symbols-outlined {
-  font-family: "Material Symbols Outlined";
-  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
-}
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
-html, body, #root {
-  height: 100%;
-  width: 100%;
+body {
   font-family: var(--font-body);
+  background-color: var(--color-main-bg);
   color: var(--color-on-surface);
-  background: var(--color-surface);
-  -webkit-font-smoothing: antialiased;
-  overflow: hidden;
 }
 
-/* Scrollbar — brutalist: black square thumb */
-::-webkit-scrollbar { width: 8px; }
-::-webkit-scrollbar-track { background: #fffbff; }
-::-webkit-scrollbar-thumb { background: #000000; border-radius: 0px; }
-
-/* Neo-Brutalist button shadow */
-.neo-shadow {
-  box-shadow: 2px 2px 0 0 rgba(0,0,0,1);
-}
-.neo-shadow:active {
-  box-shadow: none;
-  transform: translate(2px, 2px);
+/* === Material Symbols === */
+.material-symbols-outlined {
+  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
+  display: inline-block;
+  vertical-align: middle;
 }
 
-/* Neo-Brutalist input */
-.neo-input {
-  border: 2px solid #000;
-  border-radius: 0;
-  background: white;
-  padding: 8px 12px;
-  font-size: 13px;
-  font-weight: 500;
-  outline: none;
-}
-.neo-input:focus {
-  background: var(--color-surface-container-lowest);
-  box-shadow: 4px 4px 0 0 var(--color-primary-fixed);
+/* === Thick Border Utilities === */
+.thick-border {
+  border: 2.5px solid black;
 }
 
-/* Neo-Brutalist buttons */
-.neo-btn-primary {
-  background: var(--color-primary-container);
-  border: 2px solid #000;
-  padding: 8px 16px;
-  font-family: 'Inter', sans-serif;
-  font-weight: 700;
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  box-shadow: 2px 2px 0 0 rgba(0,0,0,1);
-  transition: transform 0.1s, box-shadow 0.1s;
-  cursor: pointer;
-}
-.neo-btn-primary:hover {
-  transform: translate(-2px, -2px);
-  box-shadow: 4px 4px 0 0 rgba(0,0,0,1);
-}
-.neo-btn-primary:active {
-  transform: translate(2px, 2px);
-  box-shadow: none;
+.thick-border-b {
+  border-bottom: 2.5px solid black;
 }
 
-.neo-btn-secondary {
-  background: white;
-  border: 2px solid #000;
-  padding: 8px 16px;
-  font-family: 'Inter', sans-serif;
-  font-weight: 700;
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  box-shadow: 2px 2px 0 0 rgba(0,0,0,1);
-  transition: transform 0.1s, box-shadow 0.1s;
-  cursor: pointer;
-}
-.neo-btn-secondary:hover {
-  transform: translate(-2px, -2px);
-  box-shadow: 4px 4px 0 0 rgba(0,0,0,1);
-}
-.neo-btn-secondary:active {
-  transform: translate(2px, 2px);
-  box-shadow: none;
+.thick-border-t {
+  border-top: 2.5px solid black;
 }
 
-/* Message row hover */
-.msg-row:hover { background: var(--color-surface-container-low); }
-.msg-row:hover .msg-time-hidden { opacity: 1; }
-.msg-row .msg-hover-actions { opacity: 0; }
-.msg-row:hover .msg-hover-actions { opacity: 1; }
-
-/* Markdown in messages */
-.msg-md { font-size: 14px; line-height: 1.6; font-weight: 500; }
-.msg-md p { margin: 0 0 4px; }
-.msg-md p:last-child { margin: 0; }
-.msg-md ul, .msg-md ol { margin: 4px 0; padding-left: 24px; }
-.msg-md li { margin: 2px 0; }
-.msg-md code {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  padding: 2px 5px;
-  background: rgba(0,0,0,.06);
-  border: 1px solid rgba(0,0,0,.12);
-  color: #E01E5A;
+.thick-border-r {
+  border-right: 2.5px solid black;
 }
-.msg-md pre { margin: 8px 0; }
-.msg-md pre code {
-  background: none; border: none; padding: 0; color: inherit; font-size: 11px;
-}
-.msg-md a { color: #1264A3; text-decoration: none; font-weight: 600; }
-.msg-md a:hover { text-decoration: underline; }
 
-/* @mention tag — brutalist yellow */
-.mention-tag {
-  background: var(--color-primary-container);
-  border: 1px solid #000;
-  padding: 0 4px;
-  font-weight: 700;
-  font-size: 13px;
+.thick-border-l {
+  border-left: 2.5px solid black;
+}
+
+/* === Comic Shadow === */
+.comic-shadow {
+  box-shadow: 2px 2px 0px 0px black;
+}
+
+.comic-shadow-lg {
+  box-shadow: 4px 4px 0px 0px black;
+}
+
+/* === Custom Scrollbar === */
+::-webkit-scrollbar {
+  width: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #000000;
+  border-radius: 0px !important;
+}
+
+/* === Headline Font Utility === */
+.font-headline {
+  font-family: var(--font-headline);
 }
