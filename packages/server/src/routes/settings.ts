@@ -53,30 +53,9 @@ export function createToolsRoutes(deps?: SettingsRouteDeps) {
 }
 
 /**
- * Create agents listing route.
- */
-export function createAgentsRoutes(deps?: SettingsRouteDeps) {
-  return new Hono()
-
-    // GET /api/agents — list loaded agents
-    .get("/", (c) => {
-      if (!deps) {
-        return c.json([]);
-      }
-      const agents = deps.agentRegistry.list().map((a) => ({
-        name: a.name,
-        description: a.description,
-        model: a.model,
-        tools: a.tools,
-        status: deps.agentStatus?.getStatus(a.name) ?? "online",
-      }));
-      return c.json(agents);
-    });
-}
-
-/**
  * Default exports for echo mode (no deps).
  */
 export const settingsRoutes = createSettingsRoutes();
 export const toolsRoutes = createToolsRoutes();
-export const agentsRoutes = createAgentsRoutes();
+/** Echo-mode agents route: returns empty list (no registry available). */
+export const agentsRoutes = new Hono().get("/", (c) => c.json([]));

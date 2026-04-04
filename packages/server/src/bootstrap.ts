@@ -60,6 +60,7 @@ export interface BootstrapResult {
   taskStore: TaskStore;
   agentStatus: AgentStatusManager;
   channelService: ChannelService;
+  agentsDir: string;
   llmInfo: {
     cheap: { provider: string; model: string; baseUrl?: string };
     expensive: { provider: string; model: string; baseUrl?: string };
@@ -259,6 +260,7 @@ export async function bootstrap(): Promise<BootstrapResult> {
     taskStore,
     agentStatus,
     channelService,
+    agentsDir,
     llmInfo: {
       cheap: {
         provider: cheapConfig.provider,

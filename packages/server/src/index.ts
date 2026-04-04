@@ -7,14 +7,13 @@ import {
   agentsRoutes,
   createSettingsRoutes,
   createToolsRoutes,
-  createAgentsRoutes,
 } from "./routes/settings.js";
 import { tracesRoutes } from "./routes/traces.js";
 import { workflowsRoutes } from "./routes/workflows.js";
 import { costRoutes, createCostRoutes } from "./routes/cost.js";
 import { createChannelRoutes } from "./routes/channels.js";
 import { createTaskRoutes } from "./routes/tasks.js";
-import { createAgentWorkspaceRoutes } from "./routes/agentWorkspace.js";
+import { createAgentRoutes } from "./routes/agents.js";
 import { createThreadRoutes } from "./routes/threads.js";
 import { bootstrap } from "./bootstrap.js";
 import { websocketHandler, broadcast } from "./routes/ws.js";
@@ -79,7 +78,7 @@ async function start() {
   try {
     const deps = await bootstrap();
 
-    // Settings/tools/agents routes with real deps
+    // Settings/tools routes with real deps
     const settingsDeps = {
       toolRegistry: deps.toolRegistry,
       agentRegistry: deps.agentRegistry,
@@ -88,7 +87,6 @@ async function start() {
     };
     const realSettingsRoutes = createSettingsRoutes(settingsDeps);
     const realToolsRoutes = createToolsRoutes(settingsDeps);
-    const realAgentsRoutes = createAgentsRoutes(settingsDeps);
 
     // Cost routes with real CostTracker
     const realCostRoutes = createCostRoutes({ costTracker: deps.costTracker });
@@ -105,9 +103,13 @@ async function start() {
       agentRegistry: deps.agentRegistry,
     });
 
-    // Agent workspace routes
-    const workspaceRoutes = createAgentWorkspaceRoutes({
+    // Unified agent routes (CRUD + memory + workspace)
+    const agentRoutes = createAgentRoutes({
+      agentRegistry: deps.agentRegistry,
+      agentStatus: deps.agentStatus,
+      agentsDir: deps.agentsDir,
       memoryDir: getMemoryDir(),
+      channelStore: deps.channelStore,
     });
 
     // Threads routes
@@ -134,11 +136,10 @@ async function start() {
     realApp.route("/api/channels", channelRoutes);
     realApp.route("/api/channels/:channelId/tasks", taskRoutes);
     realApp.route("/api/threads", threadRoutes);
-    realApp.route("/api/agents", workspaceRoutes);
+    realApp.route("/api/agents", agentRoutes);
     realApp.route("/api/proposals", proposalRoutes);
     realApp.route("/api/settings", realSettingsRoutes);
     realApp.route("/api/tools", realToolsRoutes);
-    realApp.route("/api/agents", realAgentsRoutes);
     realApp.route("/api/traces", tracesRoutes);
     realApp.route("/api/workflows", workflowsRoutes);
     realApp.route("/api/cost", realCostRoutes);
