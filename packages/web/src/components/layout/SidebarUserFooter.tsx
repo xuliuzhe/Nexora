@@ -10,6 +10,10 @@ export function SidebarUserFooter() {
         <span className="material-symbols-outlined">settings</span>
         <span className="font-headline uppercase tracking-wider text-xs font-bold">Settings</span>
       </NavLink>
+      <div className="flex items-center gap-3 px-3 py-2 text-black/70 hover:bg-white/50 cursor-pointer">
+        <span className="material-symbols-outlined">help</span>
+        <span className="font-headline uppercase tracking-wider text-xs font-bold">Help</span>
+      </div>
     </div>
   );
 }

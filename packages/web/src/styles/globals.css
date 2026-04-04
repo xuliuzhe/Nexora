@@ -19,7 +19,22 @@
   --color-tertiary: #4d6e00;
   --color-tertiary-container: #cefa7c;
   --color-primary-fixed: #ffeb3b;
+  --color-surface-bright: #fffbff;
   --color-surface-lowest: #ffffff;
+  --color-surface-container: #f9f4df;
+  --color-surface-container-high: #f3eed8;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-variant: #ede9d1;
+  --color-on-surface-variant: #676557;
+  --color-inverse-surface: #0f0e05;
+  --color-inverse-primary: #ffeb3b;
+  --color-primary-fixed-dim: #f0dc2b;
+  --color-secondary-fixed: #ffc1d0;
+  --color-secondary-dim: #a32557;
+  --color-tertiary-dim: #446100;
+  --color-tertiary-fixed: #cefa7c;
+  --color-error-container: #f95630;
+  --color-surface-tint: #706500;
 
   --font-headline: "Space Grotesk", sans-serif;
   --font-body: "Inter", sans-serif;
