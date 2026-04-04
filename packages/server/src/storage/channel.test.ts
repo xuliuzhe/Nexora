@@ -141,4 +141,33 @@ describe("ChannelStore", () => {
     const result = await store.update("non-existent", { name: "#x" });
     expect(result).toBeNull();
   });
+
+  test("delete removes a channel", async () => {
+    const ch = await store.create({ name: "#doomed", type: "channel", members: ["user"] });
+    const deleted = await store.delete(ch.id);
+    expect(deleted).toBe(true);
+    const got = await store.get(ch.id);
+    expect(got).toBeNull();
+    const list = await store.list();
+    expect(list).toHaveLength(0);
+  });
+
+  test("delete returns false for non-existent channel", async () => {
+    const deleted = await store.delete("non-existent");
+    expect(deleted).toBe(false);
+  });
+
+  test("appendMessage silently skips non-existent channel", async () => {
+    await store.appendMessage("non-existent-id", {
+      id: "msg-1",
+      channelId: "non-existent-id",
+      sender: { type: "user", name: "user" },
+      content: "Ghost message",
+      mentions: [],
+      role: "user",
+      createdAt: new Date().toISOString(),
+    });
+    const got = await store.get("non-existent-id");
+    expect(got).toBeNull();
+  });
 });

@@ -229,7 +229,7 @@ export async function bootstrap(): Promise<BootstrapResult> {
   console.log("[bootstrap] CostTracker 已创建");
 
   // 9. Create Channel/Task stores and service
-  const channelStore = new ChannelStore(getChannelsDir());
+  const channelStore = new ChannelStore(getChannelsDir(), getTasksDir());
   const taskStore = new TaskStore(getTasksDir());
   const agentStatus = new AgentStatusManager();
 

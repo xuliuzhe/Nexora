@@ -1,4 +1,4 @@
-import { readdir, mkdir } from "node:fs/promises";
+import { readdir, mkdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import type { ChannelMeta, ChannelMessage } from "@nexora/shared";
 import { appendJsonl, readJsonl } from "./jsonl";
@@ -12,7 +12,10 @@ export interface CreateChannelInput {
 }
 
 export class ChannelStore {
-  constructor(private readonly dir: string) {}
+  constructor(
+    private readonly dir: string,
+    private readonly tasksDir?: string,
+  ) {}
 
   async create(input: CreateChannelInput): Promise<ChannelMeta> {
     await mkdir(this.dir, { recursive: true });
@@ -62,7 +65,10 @@ export class ChannelStore {
   }
 
   async appendMessage(channelId: string, message: ChannelMessage): Promise<void> {
-    await appendJsonl(this.filePath(channelId), message);
+    const fp = this.filePath(channelId);
+    const file = Bun.file(fp);
+    if (!(await file.exists())) return;
+    await appendJsonl(fp, message);
   }
 
   async getMainMessages(channelId: string): Promise<ChannelMessage[]> {
@@ -116,6 +122,24 @@ export class ChannelStore {
       await Bun.write(fp, content);
       return meta as ChannelMeta;
     });
+  }
+
+  async delete(id: string): Promise<boolean> {
+    const fp = this.filePath(id);
+    try {
+      await unlink(fp);
+      if (this.tasksDir) {
+        try {
+          await unlink(join(this.tasksDir, `${id}.jsonl`));
+        } catch {
+          // tasks file may not exist
+        }
+      }
+      return true;
+    } catch (err: any) {
+      if (err.code === "ENOENT") return false;
+      throw err;
+    }
   }
 
   private filePath(id: string): string {
