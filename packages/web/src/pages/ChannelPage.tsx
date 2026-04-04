@@ -113,6 +113,7 @@ export function ChannelPage() {
           )}
           <MessageInput
             channelName={activeChannel.name}
+            members={activeChannel.members.filter((m) => m !== "user")}
             onSend={handleSend}
           />
         </div>
