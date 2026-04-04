@@ -1,6 +1,6 @@
 import { readdir, mkdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import type { ChannelMeta, ChannelMessage } from "@nexora/shared";
+import type { ChannelMeta, ChannelMessage, ThreadSummary } from "@nexora/shared";
 import { appendJsonl, readJsonl } from "./jsonl";
 import { withFileLock } from "./lock";
 
@@ -140,6 +140,42 @@ export class ChannelStore {
       if (err.code === "ENOENT") return false;
       throw err;
     }
+  }
+
+  async getThreadSummaries(channelId: string): Promise<ThreadSummary[]> {
+    const meta = await this.get(channelId);
+    if (!meta) return [];
+
+    const allMessages = await this.getAllMessages(channelId);
+    const parents = allMessages.filter(
+      (m) => !m.parentId && (m.replyCount ?? 0) > 0,
+    );
+
+    const summaries: ThreadSummary[] = [];
+    for (const parent of parents) {
+      const replies = allMessages.filter((m) => m.parentId === parent.id);
+      if (replies.length === 0) continue;
+
+      const lastReplyAt = replies.reduce((latest, r) =>
+        r.createdAt > latest ? r.createdAt : latest,
+        replies[0].createdAt,
+      );
+
+      summaries.push({
+        parentMessage: {
+          id: parent.id,
+          content: parent.content.slice(0, 100),
+          sender: parent.sender,
+          createdAt: parent.createdAt,
+        },
+        channelId,
+        channelName: meta.name,
+        replyCount: replies.length,
+        lastReplyAt,
+      });
+    }
+
+    return summaries;
   }
 
   private filePath(id: string): string {

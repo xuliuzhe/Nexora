@@ -170,4 +170,112 @@ describe("ChannelStore", () => {
     const got = await store.get("non-existent-id");
     expect(got).toBeNull();
   });
+
+  describe("getThreadSummaries", () => {
+    test("returns empty array when no threads exist", async () => {
+      const ch = await store.create({ name: "#test", type: "channel", members: ["user"] });
+      const summaries = await store.getThreadSummaries(ch.id);
+      expect(summaries).toEqual([]);
+    });
+
+    test("returns empty array for non-existent channel", async () => {
+      const summaries = await store.getThreadSummaries("non-existent");
+      expect(summaries).toEqual([]);
+    });
+
+    test("returns summaries for messages with replies", async () => {
+      const ch = await store.create({ name: "#dev", type: "channel", members: ["user"] });
+
+      await store.appendMessage(ch.id, {
+        id: "parent-1",
+        channelId: ch.id,
+        sender: { type: "user", name: "alice" },
+        content: "What's the status?",
+        mentions: [],
+        role: "user",
+        createdAt: "2024-01-01T10:00:00.000Z",
+        replyCount: 2,
+      });
+
+      await store.appendMessage(ch.id, {
+        id: "reply-1",
+        channelId: ch.id,
+        parentId: "parent-1",
+        sender: { type: "agent", name: "bot" },
+        content: "All good!",
+        mentions: [],
+        role: "assistant",
+        createdAt: "2024-01-01T10:05:00.000Z",
+      });
+
+      await store.appendMessage(ch.id, {
+        id: "reply-2",
+        channelId: ch.id,
+        parentId: "parent-1",
+        sender: { type: "user", name: "alice" },
+        content: "Thanks",
+        mentions: [],
+        role: "user",
+        createdAt: "2024-01-01T10:10:00.000Z",
+      });
+
+      const summaries = await store.getThreadSummaries(ch.id);
+      expect(summaries).toHaveLength(1);
+      expect(summaries[0].channelId).toBe(ch.id);
+      expect(summaries[0].channelName).toBe("#dev");
+      expect(summaries[0].replyCount).toBe(2);
+      expect(summaries[0].lastReplyAt).toBe("2024-01-01T10:10:00.000Z");
+      expect(summaries[0].parentMessage.content).toBe("What's the status?");
+      expect(summaries[0].parentMessage.sender).toEqual({ type: "user", name: "alice" });
+    });
+
+    test("truncates parent message content to 100 chars", async () => {
+      const ch = await store.create({ name: "#test", type: "channel", members: ["user"] });
+      const longContent = "A".repeat(150);
+
+      await store.appendMessage(ch.id, {
+        id: "parent-long",
+        channelId: ch.id,
+        sender: { type: "user", name: "alice" },
+        content: longContent,
+        mentions: [],
+        role: "user",
+        createdAt: "2024-01-01T10:00:00.000Z",
+        replyCount: 1,
+      });
+
+      await store.appendMessage(ch.id, {
+        id: "reply-1",
+        channelId: ch.id,
+        parentId: "parent-long",
+        sender: { type: "agent", name: "bot" },
+        content: "OK",
+        mentions: [],
+        role: "assistant",
+        createdAt: "2024-01-01T10:05:00.000Z",
+      });
+
+      const summaries = await store.getThreadSummaries(ch.id);
+      expect(summaries[0].parentMessage.content).toHaveLength(100);
+    });
+
+    test("skips parent messages with no actual replies", async () => {
+      const ch = await store.create({ name: "#test", type: "channel", members: ["user"] });
+
+      // replyCount=1 but no actual reply messages stored
+      await store.appendMessage(ch.id, {
+        id: "parent-orphan",
+        channelId: ch.id,
+        sender: { type: "user", name: "alice" },
+        content: "Hello",
+        mentions: [],
+        role: "user",
+        createdAt: "2024-01-01T10:00:00.000Z",
+        replyCount: 1,
+      });
+
+      const summaries = await store.getThreadSummaries(ch.id);
+      expect(summaries).toHaveLength(0);
+    });
+  });
 });

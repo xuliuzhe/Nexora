@@ -85,6 +85,23 @@ export interface ChannelMessage {
 }
 
 // ---------------------------------------------------------------------------
+// Thread model
+// ---------------------------------------------------------------------------
+
+export interface ThreadSummary {
+  parentMessage: {
+    id: string;
+    content: string; // truncated to 100 chars
+    sender: { type: "user" | "agent"; name: string };
+    createdAt: string;
+  };
+  channelId: string;
+  channelName: string;
+  replyCount: number;
+  lastReplyAt: string; // ISO timestamp of last reply
+}
+
+// ---------------------------------------------------------------------------
 // Task model
 // ---------------------------------------------------------------------------
 
