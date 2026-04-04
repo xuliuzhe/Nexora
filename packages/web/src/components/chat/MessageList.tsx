@@ -2,9 +2,10 @@ import { MessageItem, type MessageData } from "./MessageItem";
 
 interface MessageListProps {
   messages: MessageData[];
+  onOpenThread?: (msgId: string) => void;
 }
 
-export function MessageList({ messages }: MessageListProps) {
+export function MessageList({ messages, onOpenThread }: MessageListProps) {
   if (messages.length === 0) {
     return (
       <div className="flex-1 flex items-center justify-center p-12">
@@ -34,7 +35,11 @@ export function MessageList({ messages }: MessageListProps) {
   return (
     <div className="flex-1 overflow-y-auto p-6 space-y-6">
       {messages.map((msg) => (
-        <MessageItem key={msg.id} message={msg} />
+        <MessageItem
+          key={msg.id}
+          message={msg}
+          onOpenThread={onOpenThread}
+        />
       ))}
     </div>
   );

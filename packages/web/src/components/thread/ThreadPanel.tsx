@@ -1,16 +1,39 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 interface ThreadPanelProps {
   channelName: string;
   onClose: () => void;
+  onSendReply?: (content: string) => Promise<unknown>;
   children: ReactNode;
 }
 
 export function ThreadPanel({
   channelName,
   onClose,
+  onSendReply,
   children,
 }: ThreadPanelProps) {
+  const [replyText, setReplyText] = useState("");
+  const [sending, setSending] = useState(false);
+
+  async function handleSend() {
+    if (!replyText.trim() || !onSendReply) return;
+    setSending(true);
+    try {
+      await onSendReply(replyText.trim());
+      setReplyText("");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  function handleKeyDown(e: React.KeyboardEvent) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
+  }
+
   return (
     <aside className="w-[380px] thick-border-l bg-white flex flex-col shrink-0">
       {/* Header */}
@@ -35,6 +58,10 @@ export function ThreadPanel({
         <div className="thick-border p-0 flex flex-col h-20">
           <input
             type="text"
+            value={replyText}
+            onChange={(e) => setReplyText(e.target.value)}
+            onKeyDown={handleKeyDown}
+            disabled={sending}
             className="flex-1 px-3 py-1 text-[11px] focus:outline-none border-none placeholder:text-stone-400"
             placeholder="Message thread"
           />
@@ -42,7 +69,13 @@ export function ThreadPanel({
             <button className="p-0.5 thick-border bg-white">
               <span className="material-symbols-outlined text-sm">image</span>
             </button>
-            <button className="bg-send-bg thick-border px-4 py-0.5 font-black text-[10px] opacity-50 flex items-center gap-1">
+            <button
+              onClick={handleSend}
+              disabled={!replyText.trim() || sending}
+              className={`bg-send-bg thick-border px-4 py-0.5 font-black text-[10px] flex items-center gap-1 ${
+                replyText.trim() ? "hover:bg-active-pink hover:text-white" : "opacity-50"
+              }`}
+            >
               Send
               <span className="material-symbols-outlined text-[14px]">
                 send

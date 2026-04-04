@@ -8,13 +8,15 @@ export interface MessageData {
   codeBlock?: { language: string; code: string };
   table?: { headers: string[]; rows: string[][] };
   listItems?: string[];
+  replyCount?: number;
 }
 
 interface MessageItemProps {
   message: MessageData;
+  onOpenThread?: (msgId: string) => void;
 }
 
-export function MessageItem({ message }: MessageItemProps) {
+export function MessageItem({ message, onOpenThread }: MessageItemProps) {
   const roleBadgeColor =
     message.authorRole === "ENGINEER"
       ? "bg-tertiary-container"
@@ -55,7 +57,7 @@ export function MessageItem({ message }: MessageItemProps) {
               {message.time}
             </span>
           </div>
-          <p className="text-sm mt-1">{message.content}</p>
+          <p className="text-sm mt-1 whitespace-pre-wrap">{message.content}</p>
         </div>
       </div>
 
@@ -110,6 +112,20 @@ export function MessageItem({ message }: MessageItemProps) {
               <li key={i}>{item}</li>
             ))}
           </ul>
+        </div>
+      )}
+      {/* Thread Reply Button */}
+      {onOpenThread && (
+        <div className="flex items-center gap-3 pt-1">
+          <button
+            onClick={() => onOpenThread(message.id)}
+            className="flex items-center gap-1 text-[11px] font-bold text-on-surface-variant hover:text-black"
+          >
+            <span className="material-symbols-outlined text-sm">forum</span>
+            {message.replyCount
+              ? `${message.replyCount} ${message.replyCount === 1 ? "reply" : "replies"}`
+              : "Reply"}
+          </button>
         </div>
       )}
     </div>
