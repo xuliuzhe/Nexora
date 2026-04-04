@@ -15,6 +15,7 @@ import { costRoutes, createCostRoutes } from "./routes/cost.js";
 import { createChannelRoutes } from "./routes/channels.js";
 import { createTaskRoutes } from "./routes/tasks.js";
 import { createAgentWorkspaceRoutes } from "./routes/agentWorkspace.js";
+import { createThreadRoutes } from "./routes/threads.js";
 import { bootstrap } from "./bootstrap.js";
 import { websocketHandler, broadcast } from "./routes/ws.js";
 import { getMemoryDir } from "./storage/paths.js";
@@ -109,6 +110,9 @@ async function start() {
       memoryDir: getMemoryDir(),
     });
 
+    // Threads routes
+    const threadRoutes = createThreadRoutes({ channelStore: deps.channelStore });
+
     // Create a new app with the real routes
     const realApp = new Hono();
 
@@ -129,6 +133,7 @@ async function start() {
     );
     realApp.route("/api/channels", channelRoutes);
     realApp.route("/api/channels/:channelId/tasks", taskRoutes);
+    realApp.route("/api/threads", threadRoutes);
     realApp.route("/api/agents", workspaceRoutes);
     realApp.route("/api/proposals", proposalRoutes);
     realApp.route("/api/settings", realSettingsRoutes);
