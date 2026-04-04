@@ -5,6 +5,7 @@ import { ChatHeader } from "../components/chat/ChatHeader";
 import { MessageInput } from "../components/chat/MessageInput";
 import { MessageList } from "../components/chat/MessageList";
 import { type MessageData } from "../components/chat/MessageItem";
+import { ChannelSettingsModal } from "../components/modals/ChannelSettingsModal";
 import { ThreadPanel } from "../components/thread/ThreadPanel";
 import { ThreadMessage } from "../components/thread/ThreadMessage";
 import { useMessages, type ChannelMessage } from "../hooks/useMessages";
@@ -28,12 +29,14 @@ function toMessageData(msg: ChannelMessage): MessageData {
 export function ChannelPage() {
   const { channelId } = useParams();
   const navigate = useNavigate();
-  const { channels, onWS } = useApp();
+  const { channels, agents, onWS, refreshChannels } = useApp();
 
   // Resolve the active channel
   const activeChannel =
     channels.find((c) => c.id === channelId) ?? channels[0];
   const activeId = activeChannel?.id;
+
+  const [showSettings, setShowSettings] = useState(false);
 
   // Redirect to first channel if no channelId param
   useEffect(() => {
@@ -93,6 +96,7 @@ export function ChannelPage() {
       <ChatHeader
         channelName={activeChannel.name}
         memberCount={activeChannel.members.length}
+        onSettings={() => setShowSettings(true)}
       />
       <div className="flex-1 flex overflow-hidden">
         {/* Message Column */}
@@ -177,6 +181,18 @@ export function ChannelPage() {
           </ThreadPanel>
         )}
       </div>
+      {showSettings && activeChannel && (
+        <ChannelSettingsModal
+          channel={activeChannel}
+          agents={agents}
+          onClose={() => setShowSettings(false)}
+          onUpdated={() => refreshChannels()}
+          onDeleted={() => {
+            refreshChannels();
+            navigate("/");
+          }}
+        />
+      )}
     </>
   );
 }

@@ -1,9 +1,10 @@
 interface ChatHeaderProps {
   channelName: string;
   memberCount: number;
+  onSettings?: () => void;
 }
 
-export function ChatHeader({ channelName, memberCount }: ChatHeaderProps) {
+export function ChatHeader({ channelName, memberCount, onSettings }: ChatHeaderProps) {
   return (
     <header className="h-[60px] thick-border-b flex items-center px-4 bg-white z-10 shrink-0">
       <div className="flex items-center gap-3 mr-auto">
@@ -16,7 +17,10 @@ export function ChatHeader({ channelName, memberCount }: ChatHeaderProps) {
         <button className="p-1.5 thick-border bg-white hover:bg-surface-container-high">
           <span className="material-symbols-outlined">crop_square</span>
         </button>
-        <button className="p-1.5 thick-border bg-white hover:bg-surface-container-high">
+        <button
+          onClick={onSettings}
+          className="p-1.5 thick-border bg-white hover:bg-surface-container-high"
+        >
           <span className="material-symbols-outlined">settings</span>
         </button>
         <button className="flex items-center gap-2 px-3 py-1.5 thick-border bg-white font-bold text-sm hover:bg-surface-container-high">
