@@ -99,6 +99,25 @@ export class ChannelStore {
     });
   }
 
+  async update(
+    id: string,
+    patch: { name?: string; description?: string; members?: string[] },
+  ): Promise<ChannelMeta | null> {
+    const fp = this.filePath(id);
+    return withFileLock(fp, async () => {
+      const lines = await readJsonl<any>(fp);
+      if (lines.length === 0 || !lines[0]._meta) return null;
+      const meta = { ...lines[0] };
+      if (patch.name !== undefined) meta.name = patch.name;
+      if (patch.description !== undefined) meta.description = patch.description;
+      if (patch.members !== undefined) meta.members = patch.members;
+      lines[0] = meta;
+      const content = lines.map((l: any) => JSON.stringify(l)).join("\n") + "\n";
+      await Bun.write(fp, content);
+      return meta as ChannelMeta;
+    });
+  }
+
   private filePath(id: string): string {
     return join(this.dir, `${id}.jsonl`);
   }

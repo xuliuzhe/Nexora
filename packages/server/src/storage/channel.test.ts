@@ -83,9 +83,12 @@ describe("ChannelStore", () => {
   test("incrementReplyCount updates the reply count", async () => {
     const ch = await store.create({ name: "#test", type: "channel", members: ["user"] });
     await store.appendMessage(ch.id, {
-      id: "msg-1", channelId: ch.id,
+      id: "msg-1",
+      channelId: ch.id,
       sender: { type: "user", name: "user" },
-      content: "Parent", mentions: [], role: "user",
+      content: "Parent",
+      mentions: [],
+      role: "user",
       createdAt: new Date().toISOString(),
     });
     await store.incrementReplyCount(ch.id, "msg-1");
@@ -122,5 +125,20 @@ describe("ChannelStore", () => {
     const main = await store.getMainMessages(ch.id);
     expect(main).toHaveLength(1);
     expect(main[0].content).toBe("Parent");
+  });
+
+  test("update modifies channel name and members", async () => {
+    const ch = await store.create({ name: "#old", type: "channel", members: ["user"] });
+    const updated = await store.update(ch.id, { name: "#new", members: ["user", "bot"] });
+    expect(updated).not.toBeNull();
+    expect(updated!.name).toBe("#new");
+    expect(updated!.members).toEqual(["user", "bot"]);
+    const got = await store.get(ch.id);
+    expect(got!.name).toBe("#new");
+  });
+
+  test("update returns null for non-existent channel", async () => {
+    const result = await store.update("non-existent", { name: "#x" });
+    expect(result).toBeNull();
   });
 });
