@@ -1,12 +1,24 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useApp } from "../../App";
+import { useThreads } from "../../hooks/useThreads";
 import { CreateChannelModal } from "../modals/CreateChannelModal";
 import { SidebarFooter } from "./SidebarFooter";
 import { SidebarSection } from "./SidebarSection";
 
+function formatRelativeTime(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ago`;
+}
+
 export function Sidebar() {
-  const { channels, agents, refreshChannels } = useApp();
+  const { channels, agents, refreshChannels, onWS } = useApp();
   const [showCreateChannel, setShowCreateChannel] = useState(false);
   const { channelId } = useParams();
   const navigate = useNavigate();
@@ -15,6 +27,11 @@ export function Sidebar() {
   const [threadsOpen, setThreadsOpen] = useState(false);
   const [agentsOpen, setAgentsOpen] = useState(true);
   const [humansOpen, setHumansOpen] = useState(true);
+
+  const { threads, handleWS: threadsWS } = useThreads();
+
+  // Wire WS handler for thread updates
+  useEffect(() => onWS(threadsWS), [onWS, threadsWS]);
 
   const regularChannels = channels.filter((c) => c.type === "channel");
   const dmChannels = channels.filter((c) => c.type === "dm");
@@ -71,10 +88,30 @@ export function Sidebar() {
         {/* Threads */}
         <SidebarSection
           title="Threads"
-          count={0}
+          count={threads.length}
           open={threadsOpen}
           onToggle={() => setThreadsOpen(!threadsOpen)}
-        />
+        >
+          {threads.map((thread) => (
+            <button
+              key={thread.parentMessage.id}
+              onClick={() => navigate(`/channel/${thread.channelId}`)}
+              className="w-full text-left px-4 py-2 hover:bg-black/5"
+            >
+              <div className="flex items-center gap-2 text-[10px] opacity-60">
+                <span>#{thread.channelName}</span>
+                <span>·</span>
+                <span>{formatRelativeTime(thread.lastReplyAt)}</span>
+              </div>
+              <div className="text-xs font-medium truncate mt-0.5">
+                {thread.parentMessage.content}
+              </div>
+              <div className="text-[10px] opacity-50 mt-0.5">
+                {thread.replyCount} {thread.replyCount === 1 ? "reply" : "replies"}
+              </div>
+            </button>
+          ))}
+        </SidebarSection>
 
         {/* Agents */}
         <SidebarSection
