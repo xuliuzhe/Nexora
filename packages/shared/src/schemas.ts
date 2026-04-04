@@ -136,6 +136,38 @@ export const UpdateChannelSchema = z.object({
 });
 
 // ---------------------------------------------------------------------------
+// Agent CRUD schemas
+// ---------------------------------------------------------------------------
+
+export const CreateAgentSchema = z.object({
+  name: z
+    .string()
+    .regex(
+      /^[a-z][a-z0-9_-]*$/,
+      "Agent name: lowercase letters, digits, underscore, hyphen; must start with letter",
+    ),
+  description: z.string(),
+  model: z.enum(["cheap", "expensive"]).default("cheap"),
+  autoUpgrade: z.boolean().optional().default(false),
+  tools: z.array(z.string()).default([]),
+  memoryScope: z.enum(["global", "project", "own"]).default("global"),
+  systemPrompt: z.string().optional(),
+  maxToolRounds: z.number().optional().default(20),
+  maxDepth: z.number().optional().default(5),
+});
+
+export const UpdateAgentSchema = z.object({
+  description: z.string().optional(),
+  model: z.enum(["cheap", "expensive"]).optional(),
+  autoUpgrade: z.boolean().optional(),
+  tools: z.array(z.string()).optional(),
+  memoryScope: z.enum(["global", "project", "own"]).optional(),
+  systemPrompt: z.string().optional(),
+  maxToolRounds: z.number().optional(),
+  maxDepth: z.number().optional(),
+});
+
+// ---------------------------------------------------------------------------
 // Inferred types
 // ---------------------------------------------------------------------------
 

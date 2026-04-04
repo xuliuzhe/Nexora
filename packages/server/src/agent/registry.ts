@@ -18,4 +18,8 @@ export class AgentRegistry {
   has(name: string): boolean {
     return this.agents.has(name);
   }
+
+  remove(name: string): boolean {
+    return this.agents.delete(name);
+  }
 }
