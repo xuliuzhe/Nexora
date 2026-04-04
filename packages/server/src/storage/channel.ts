@@ -1,0 +1,105 @@
+import { readdir, mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import type { ChannelMeta, ChannelMessage } from "@nexora/shared";
+import { appendJsonl, readJsonl } from "./jsonl";
+import { withFileLock } from "./lock";
+
+export interface CreateChannelInput {
+  name: string;
+  type: "channel" | "dm";
+  description?: string;
+  members: string[];
+}
+
+export class ChannelStore {
+  constructor(private readonly dir: string) {}
+
+  async create(input: CreateChannelInput): Promise<ChannelMeta> {
+    await mkdir(this.dir, { recursive: true });
+
+    const id = crypto.randomUUID();
+    const meta: ChannelMeta = {
+      _meta: true,
+      id,
+      name: input.name,
+      type: input.type,
+      description: input.description,
+      members: input.members,
+      createdAt: new Date().toISOString(),
+    };
+
+    await appendJsonl(this.filePath(id), meta);
+    return meta;
+  }
+
+  async list(): Promise<ChannelMeta[]> {
+    try {
+      const entries = await readdir(this.dir);
+      const jsonlFiles = entries.filter((f) => f.endsWith(".jsonl")).sort();
+      const metas: ChannelMeta[] = [];
+
+      for (const file of jsonlFiles) {
+        const lines = await readJsonl<ChannelMeta>(join(this.dir, file));
+        if (lines.length > 0 && lines[0]._meta) {
+          metas.push(lines[0]);
+        }
+      }
+
+      metas.sort(
+        (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+      );
+      return metas;
+    } catch (err: any) {
+      if (err.code === "ENOENT") return [];
+      throw err;
+    }
+  }
+
+  async get(channelId: string): Promise<ChannelMeta | null> {
+    const lines = await readJsonl<ChannelMeta>(this.filePath(channelId));
+    if (lines.length > 0 && lines[0]._meta) return lines[0];
+    return null;
+  }
+
+  async appendMessage(channelId: string, message: ChannelMessage): Promise<void> {
+    await appendJsonl(this.filePath(channelId), message);
+  }
+
+  async getMainMessages(channelId: string): Promise<ChannelMessage[]> {
+    const lines = await readJsonl<any>(this.filePath(channelId));
+    return lines.filter((l: any) => !l._meta && !l.parentId);
+  }
+
+  async getThreadMessages(channelId: string, parentId: string): Promise<ChannelMessage[]> {
+    const lines = await readJsonl<any>(this.filePath(channelId));
+    return lines.filter((l: any) => !l._meta && l.parentId === parentId);
+  }
+
+  async getAllMessages(channelId: string): Promise<ChannelMessage[]> {
+    const lines = await readJsonl<any>(this.filePath(channelId));
+    return lines.filter((l: any) => !l._meta);
+  }
+
+  async incrementReplyCount(channelId: string, parentId: string): Promise<void> {
+    const fp = this.filePath(channelId);
+    await withFileLock(fp, async () => {
+      const lines = await readJsonl<any>(fp);
+      let updated = false;
+      const result = lines.map((line: any) => {
+        if (!line._meta && line.id === parentId) {
+          updated = true;
+          return { ...line, replyCount: (line.replyCount ?? 0) + 1 };
+        }
+        return line;
+      });
+      if (updated) {
+        const content = result.map((l: any) => JSON.stringify(l)).join("\n") + "\n";
+        await Bun.write(fp, content);
+      }
+    });
+  }
+
+  private filePath(id: string): string {
+    return join(this.dir, `${id}.jsonl`);
+  }
+}
