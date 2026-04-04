@@ -1,0 +1,160 @@
+@import "tailwindcss";
+
+@theme {
+  /* Neo-Brutalist Ledger palette */
+  --color-primary: #706500;
+  --color-primary-container: #ffeb3b;
+  --color-primary-dim: #f0dc2b;
+  --color-surface: #fffbff;
+  --color-surface-dim: #e8e3cb;
+  --color-surface-low: #fff9e6;
+  --color-surface-high: #f3eed8;
+  --color-surface-highest: #ede9d1;
+  --color-on-surface: #3a382c;
+  --color-outline: #848172;
+  --color-outline-var: #bdb9a9;
+  --color-error: #be2d06;
+  --color-secondary: #b33263;
+  --color-secondary-container: #ffc1d0;
+  --color-tertiary: #4d6e00;
+  --color-tertiary-container: #cefa7c;
+  --color-primary-fixed: #ffeb3b;
+  --color-surface-lowest: #ffffff;
+
+  --font-headline: "Space Grotesk", sans-serif;
+  --font-body: "Inter", sans-serif;
+  --font-mono: "Cascadia Code", "Fira Code", Consolas, monospace;
+}
+
+.material-symbols-outlined {
+  font-family: "Material Symbols Outlined";
+  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body, #root {
+  height: 100%;
+  width: 100%;
+  font-family: var(--font-body);
+  color: var(--color-on-surface);
+  background: var(--color-surface);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+/* Scrollbar — brutalist: black square thumb */
+::-webkit-scrollbar { width: 8px; }
+::-webkit-scrollbar-track { background: var(--color-surface); }
+::-webkit-scrollbar-thumb { background: #000; border-radius: 0; }
+
+/* Neo-Brutalist button shadow */
+.neo-shadow {
+  box-shadow: 2px 2px 0 0 rgba(0,0,0,1);
+}
+.neo-shadow:active {
+  box-shadow: none;
+  transform: translate(2px, 2px);
+}
+
+/* Neo-Brutalist input */
+.neo-input {
+  border: 2px solid #000;
+  border-radius: 0;
+  background: white;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  outline: none;
+}
+.neo-input:focus {
+  background: var(--color-surface-lowest);
+  box-shadow: 4px 4px 0 0 var(--color-primary-fixed);
+}
+
+/* Neo-Brutalist buttons */
+.neo-btn-primary {
+  background: var(--color-primary-container);
+  border: 2px solid #000;
+  padding: 8px 16px;
+  font-family: 'Inter', sans-serif;
+  font-weight: 700;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  box-shadow: 2px 2px 0 0 rgba(0,0,0,1);
+  transition: transform 0.1s, box-shadow 0.1s;
+  cursor: pointer;
+}
+.neo-btn-primary:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 4px 4px 0 0 rgba(0,0,0,1);
+}
+.neo-btn-primary:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+.neo-btn-secondary {
+  background: white;
+  border: 2px solid #000;
+  padding: 8px 16px;
+  font-family: 'Inter', sans-serif;
+  font-weight: 700;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  box-shadow: 2px 2px 0 0 rgba(0,0,0,1);
+  transition: transform 0.1s, box-shadow 0.1s;
+  cursor: pointer;
+}
+.neo-btn-secondary:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 4px 4px 0 0 rgba(0,0,0,1);
+}
+.neo-btn-secondary:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+/* Message row hover */
+.msg-row:hover { background: var(--color-surface-low); }
+.msg-row:hover .msg-time-hidden { opacity: 1; }
+.msg-row .msg-hover-actions { opacity: 0; }
+.msg-row:hover .msg-hover-actions { opacity: 1; }
+
+/* Markdown in messages */
+.msg-md { font-size: 14px; line-height: 1.6; font-weight: 500; }
+.msg-md p { margin: 0 0 4px; }
+.msg-md p:last-child { margin: 0; }
+.msg-md ul, .msg-md ol { margin: 4px 0; padding-left: 24px; }
+.msg-md li { margin: 2px 0; }
+.msg-md code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 2px 5px;
+  background: rgba(0,0,0,.06);
+  border: 1px solid rgba(0,0,0,.12);
+  color: #E01E5A;
+}
+.msg-md pre { margin: 8px 0; }
+.msg-md pre code {
+  background: none; border: none; padding: 0; color: inherit; font-size: 11px;
+}
+.msg-md a { color: #1264A3; text-decoration: none; font-weight: 600; }
+.msg-md a:hover { text-decoration: underline; }
+
+/* @mention tag — brutalist yellow */
+.mention-tag {
+  background: var(--color-primary-container);
+  border: 1px solid #000;
+  padding: 0 4px;
+  font-weight: 700;
+  font-size: 13px;
+}
