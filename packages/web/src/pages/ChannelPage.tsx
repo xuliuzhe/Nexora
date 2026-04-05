@@ -16,10 +16,13 @@ import { useTasks } from "../hooks/useTasks";
 
 /** Convert backend Message to frontend MessageData */
 function toMessageData(msg: Message): MessageData {
+  // Handle v2 messages that have `sender` instead of `author`
+  const raw = msg as unknown as Record<string, unknown>;
+  const author = msg.author ?? (raw.sender as Message["author"]);
   const base = {
     id: msg.id,
-    author: msg.author.name,
-    authorType: msg.author.type,
+    author: author?.name ?? "unknown",
+    authorType: author?.type,
     time: new Date(msg.createdAt).toLocaleTimeString("zh-CN", {
       hour: "2-digit",
       minute: "2-digit",
