@@ -92,13 +92,13 @@ export function ChannelSettingsModal({
             <div className="thick-border p-2 max-h-40 overflow-y-auto space-y-1">
               {agents.map((agent) => (
                 <label
-                  key={agent.name}
+                  key={agent.dirName}
                   className="flex items-center gap-2 px-2 py-1 hover:bg-black/5 cursor-pointer"
                 >
                   <input
                     type="checkbox"
-                    checked={members.includes(agent.name)}
-                    onChange={() => toggleMember(agent.name)}
+                    checked={members.includes(agent.dirName)}
+                    onChange={() => toggleMember(agent.dirName)}
                     className="border-2 border-black w-4 h-4"
                   />
                   <span className="text-sm font-medium">{agent.name}</span>

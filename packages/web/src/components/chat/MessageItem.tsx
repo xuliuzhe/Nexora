@@ -1,14 +1,21 @@
+import { HandoffMessage } from "./HandoffMessage";
+import { SummaryMessage } from "./SummaryMessage";
+
 export interface MessageData {
   id: string;
   author: string;
+  authorType?: "user" | "agent" | "system";
   authorRole?: string;
   avatar?: string;
   time: string;
   content: string;
+  messageType?: "text" | "handoff" | "summary" | "system";
   codeBlock?: { language: string; code: string };
   table?: { headers: string[]; rows: string[][] };
   listItems?: string[];
-  replyCount?: number;
+  handoff?: { from: string; to: string; reason: string };
+  threadId?: string;
+  onOpenThread?: () => void;
 }
 
 interface MessageItemProps {
@@ -17,6 +24,41 @@ interface MessageItemProps {
 }
 
 export function MessageItem({ message, onOpenThread }: MessageItemProps) {
+  const mType = message.messageType ?? "text";
+
+  // System message: centered gray italic
+  if (mType === "system") {
+    return (
+      <div className="py-2 text-center text-xs italic text-gray-400">
+        {message.content}
+      </div>
+    );
+  }
+
+  // Handoff message
+  if (mType === "handoff" && message.handoff) {
+    return (
+      <HandoffMessage
+        from={message.handoff.from}
+        to={message.handoff.to}
+        reason={message.handoff.reason}
+      />
+    );
+  }
+
+  // Summary message
+  if (mType === "summary") {
+    return (
+      <SummaryMessage
+        author={message.author}
+        content={message.content}
+        threadId={message.threadId ?? ""}
+        onOpenThread={() => onOpenThread?.(message.id)}
+      />
+    );
+  }
+
+  // Text message (default)
   const roleBadgeColor =
     message.authorRole === "ENGINEER"
       ? "bg-tertiary-container"
@@ -69,9 +111,7 @@ export function MessageItem({ message, onOpenThread }: MessageItemProps) {
               Copy
             </button>
           </div>
-          <div className="text-zinc-500 mb-2">
-            // {message.codeBlock.language}
-          </div>
+          <div className="text-zinc-500 mb-2">// {message.codeBlock.language}</div>
           <pre className="whitespace-pre-wrap">{message.codeBlock.code}</pre>
         </div>
       )}
@@ -114,6 +154,7 @@ export function MessageItem({ message, onOpenThread }: MessageItemProps) {
           </ul>
         </div>
       )}
+
       {/* Thread Reply Button */}
       {onOpenThread && (
         <div className="flex items-center gap-3 pt-1">
@@ -122,9 +163,7 @@ export function MessageItem({ message, onOpenThread }: MessageItemProps) {
             className="flex items-center gap-1 text-[11px] font-bold text-on-surface-variant hover:text-black"
           >
             <span className="material-symbols-outlined text-sm">forum</span>
-            {message.replyCount
-              ? `${message.replyCount} ${message.replyCount === 1 ? "reply" : "replies"}`
-              : "Reply"}
+            Reply
           </button>
         </div>
       )}

@@ -7,38 +7,45 @@ interface Props {
   onCreated: () => void;
 }
 
+function toSlug(displayName: string): string {
+  return displayName
+    .toLowerCase()
+    .trim()
+    .replace(/[\s_]+/g, "-")
+    .replace(/[^a-z0-9-]/g, "")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
 export function CreateAgentModal({ onClose, onCreated }: Props) {
   const navigate = useNavigate();
-  const [name, setName] = useState("");
+  const [displayName, setDisplayName] = useState("");
   const [description, setDescription] = useState("");
-  const [model, setModel] = useState<"cheap" | "expensive">("cheap");
-  const [tools, setTools] = useState("");
-  const [memoryScope, setMemoryScope] = useState<"global" | "project" | "own">("own");
-  const [systemPrompt, setSystemPrompt] = useState("");
+  const [model, setModel] = useState<"cheap" | "standard" | "expensive">("standard");
+  const [skillsInput, setSkillsInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const slug = toSlug(displayName);
+
   async function handleSubmit() {
-    const trimmedName = name.trim();
-    if (!trimmedName) return;
+    if (!displayName.trim() || !slug) return;
     setLoading(true);
     setError(null);
     try {
       await apiPost("/agents", {
-        name: trimmedName,
+        name: slug,
+        displayName: displayName.trim(),
         description: description.trim() || undefined,
+        skills: skillsInput
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
         model,
-        autoUpgrade: false,
-        tools: tools.split(",").map((t) => t.trim()).filter(Boolean),
-        memoryScope,
-        systemPrompt: systemPrompt.trim() || undefined,
-        maxToolRounds: 20,
-        maxDepth: 5,
       });
       onCreated();
       onClose();
-      navigate(`/agent/${trimmedName}`);
+      navigate(`/agent/${slug}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Create failed");
     } finally {
@@ -47,26 +54,8 @@ export function CreateAgentModal({ onClose, onCreated }: Props) {
   }
 
   const labelCls = "text-xs font-bold uppercase tracking-wider";
-
-  async function handleGenerate() {
-    const trimmedName = name.trim();
-    if (!trimmedName) return;
-    setGenerating(true);
-    setError(null);
-    try {
-      const res = await apiPost<{ systemPrompt: string }>("/agents/generate-prompt", {
-        name: trimmedName,
-        description: description.trim() || undefined,
-      });
-      setSystemPrompt(res.systemPrompt);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Generate failed");
-    } finally {
-      setGenerating(false);
-    }
-  }
-
-  const inputCls = "w-full thick-border p-3 font-medium placeholder:opacity-30 focus:border-4 outline-none bg-white";
+  const inputCls =
+    "w-full thick-border p-3 font-medium placeholder:opacity-30 focus:border-4 outline-none bg-white";
 
   return (
     <div className="fixed inset-0 bg-black/20 backdrop-blur-sm flex items-center justify-center z-50">
@@ -81,17 +70,22 @@ export function CreateAgentModal({ onClose, onCreated }: Props) {
 
         {/* Body */}
         <div className="p-6 space-y-4 overflow-y-auto">
-          {/* AGENT_NAME */}
+          {/* DISPLAY_NAME */}
           <div className="flex flex-col gap-1.5">
-            <label className={labelCls}>AGENT_NAME</label>
+            <label className={labelCls}>DISPLAY_NAME</label>
             <input
               type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
               className={inputCls}
-              placeholder="e.g. code-reviewer"
+              placeholder="e.g. 程序员小张"
               autoFocus
             />
+            {slug && (
+              <div className="text-[10px] opacity-50 font-mono">
+                slug: {slug}
+              </div>
+            )}
           </div>
 
           {/* DESCRIPTION */}
@@ -107,63 +101,30 @@ export function CreateAgentModal({ onClose, onCreated }: Props) {
           </div>
 
           {/* MODEL */}
-          <div className="flex gap-4">
-            <div className="flex flex-col gap-1.5 flex-1">
-              <label className={labelCls}>MODEL</label>
-              <select
-                value={model}
-                onChange={(e) => setModel(e.target.value as "cheap" | "expensive")}
-                className={inputCls}
-              >
-                <option value="cheap">cheap</option>
-                <option value="expensive">expensive</option>
-              </select>
-            </div>
-            <div className="flex flex-col gap-1.5 flex-1">
-              <label className={labelCls}>MEMORY_SCOPE</label>
-              <select
-                value={memoryScope}
-                onChange={(e) => setMemoryScope(e.target.value as "global" | "project" | "own")}
-                className={inputCls}
-              >
-                <option value="own">own</option>
-                <option value="project">project</option>
-                <option value="global">global</option>
-              </select>
-            </div>
+          <div className="flex flex-col gap-1.5">
+            <label className={labelCls}>MODEL</label>
+            <select
+              value={model}
+              onChange={(e) =>
+                setModel(e.target.value as "cheap" | "standard" | "expensive")
+              }
+              className={inputCls}
+            >
+              <option value="cheap">cheap</option>
+              <option value="standard">standard</option>
+              <option value="expensive">expensive</option>
+            </select>
           </div>
 
-          {/* TOOLS */}
+          {/* SKILLS */}
           <div className="flex flex-col gap-1.5">
-            <label className={labelCls}>TOOLS (comma-separated)</label>
+            <label className={labelCls}>SKILLS (comma-separated)</label>
             <input
               type="text"
-              value={tools}
-              onChange={(e) => setTools(e.target.value)}
+              value={skillsInput}
+              onChange={(e) => setSkillsInput(e.target.value)}
               className={inputCls}
-              placeholder="bash, file_read, web_search"
-            />
-          </div>
-
-          {/* SYSTEM_PROMPT */}
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between">
-              <label className={labelCls}>SYSTEM_PROMPT</label>
-              <button
-                type="button"
-                onClick={handleGenerate}
-                disabled={generating || !name.trim()}
-                className="thick-border px-3 py-1 text-xs font-bold uppercase tracking-wider bg-yellow-100 hover:bg-yellow-200 disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                {generating ? "GENERATING..." : "AI GENERATE"}
-              </button>
-            </div>
-            <textarea
-              value={systemPrompt}
-              onChange={(e) => setSystemPrompt(e.target.value)}
-              className={`${inputCls} resize-none font-mono text-xs`}
-              rows={4}
-              placeholder="You are a helpful assistant..."
+              placeholder="coding, code_review, testing"
             />
           </div>
 
@@ -178,8 +139,10 @@ export function CreateAgentModal({ onClose, onCreated }: Props) {
         <div className="p-6 pt-0 flex justify-end shrink-0">
           <button
             onClick={handleSubmit}
-            disabled={loading || !name.trim()}
-            className="thick-border px-8 py-3 font-black uppercase tracking-wider text-sm bg-send-bg comic-shadow active:translate-x-0.5 active:translate-y-0.5 active:shadow-none disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={loading || !displayName.trim() || !slug}
+            className="thick-border px-8 py-3 font-black uppercase tracking-wider text-sm bg-send-bg
+              comic-shadow active:translate-x-0.5 active:translate-y-0.5 active:shadow-none
+              disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {loading ? "CREATING..." : "CREATE AGENT"}
           </button>

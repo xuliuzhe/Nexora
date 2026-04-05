@@ -2,17 +2,16 @@ import { useCallback, useEffect, useState } from "react";
 import { api, apiDelete, apiPut } from "../../hooks/api";
 
 interface MemoryFile {
-  filename: string;
+  name: string;
   size: number;
   updatedAt: string;
 }
 
 interface Props {
   agentName: string;
-  memoryScope: string;
 }
 
-export function AgentMemoryManager({ agentName, memoryScope }: Props) {
+export function AgentMemoryManager({ agentName }: Props) {
   const [files, setFiles] = useState<MemoryFile[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [content, setContent] = useState("");
@@ -22,8 +21,10 @@ export function AgentMemoryManager({ agentName, memoryScope }: Props) {
 
   const fetchFiles = useCallback(async () => {
     try {
-      const data = await api<MemoryFile[]>(`/agents/${agentName}/memory`);
-      setFiles(data);
+      const data = await api<{ files: MemoryFile[] }>(
+        `/agents/${agentName}/memory`,
+      );
+      setFiles(data.files);
     } catch (err) {
       console.error("Failed to fetch memory files:", err);
     }
@@ -82,9 +83,7 @@ export function AgentMemoryManager({ agentName, memoryScope }: Props) {
       {/* Left: file list */}
       <div className="w-56 shrink-0 thick-border-r flex flex-col">
         <div className="thick-border-b px-4 py-3 flex justify-between items-center">
-          <span className="text-xs font-black uppercase">
-            MEMORY FILES
-          </span>
+          <span className="text-xs font-black uppercase">MEMORY FILES</span>
           <button
             onClick={handleNewFile}
             className="thick-border px-2 py-0.5 text-xs font-black hover:bg-black/5"
@@ -93,24 +92,19 @@ export function AgentMemoryManager({ agentName, memoryScope }: Props) {
             +
           </button>
         </div>
-        <div className="text-[10px] px-4 py-2 opacity-50 border-b border-black/10">
-          scope: {memoryScope}
-        </div>
         <div className="flex-1 overflow-y-auto">
           {files.map((f) => (
             <button
-              key={f.filename}
-              onClick={() => selectFile(f.filename)}
+              key={f.name}
+              onClick={() => selectFile(f.name)}
               className={`w-full text-left px-4 py-2 text-xs font-medium truncate flex items-center gap-2 ${
-                selected === f.filename
-                  ? "bg-black text-white"
-                  : "hover:bg-black/5"
+                selected === f.name ? "bg-black text-white" : "hover:bg-black/5"
               }`}
             >
-              {f.filename === "MEMORY.md" && (
+              {f.name === "MEMORY.md" && (
                 <span className="text-[8px] font-black shrink-0">★</span>
               )}
-              <span className="truncate">{f.filename}</span>
+              <span className="truncate">{f.name}</span>
             </button>
           ))}
           {files.length === 0 && (
@@ -134,13 +128,15 @@ export function AgentMemoryManager({ agentName, memoryScope }: Props) {
                 <button
                   onClick={handleSave}
                   disabled={saving || !dirty}
-                  className="thick-border px-4 py-1 text-xs font-black uppercase bg-send-bg disabled:opacity-40 hover:bg-yellow-100"
+                  className="thick-border px-4 py-1 text-xs font-black uppercase bg-send-bg
+                    disabled:opacity-40 hover:bg-yellow-100"
                 >
                   {saving ? "SAVING..." : "SAVE"}
                 </button>
                 <button
                   onClick={handleDelete}
-                  className="thick-border px-3 py-1 text-xs font-black uppercase bg-red-100 hover:bg-red-200"
+                  className="thick-border px-3 py-1 text-xs font-black uppercase bg-red-100
+                    hover:bg-red-200"
                 >
                   DEL
                 </button>
@@ -153,7 +149,10 @@ export function AgentMemoryManager({ agentName, memoryScope }: Props) {
             ) : (
               <textarea
                 value={content}
-                onChange={(e) => { setContent(e.target.value); setDirty(true); }}
+                onChange={(e) => {
+                  setContent(e.target.value);
+                  setDirty(true);
+                }}
                 className="flex-1 p-4 font-mono text-xs outline-none resize-none bg-white"
                 spellCheck={false}
               />

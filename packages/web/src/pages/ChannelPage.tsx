@@ -6,24 +6,41 @@ import { MessageInput } from "../components/chat/MessageInput";
 import { MessageList } from "../components/chat/MessageList";
 import { type MessageData } from "../components/chat/MessageItem";
 import { ChannelSettingsModal } from "../components/modals/ChannelSettingsModal";
+import { TaskBar } from "../components/task/TaskBar";
+import { TaskPanel } from "../components/task/TaskPanel";
 import { ThreadPanel } from "../components/thread/ThreadPanel";
 import { ThreadMessage } from "../components/thread/ThreadMessage";
-import { useMessages, type ChannelMessage } from "../hooks/useMessages";
+import { useMessages, type Message } from "../hooks/useMessages";
 import { useThread } from "../hooks/useThread";
+import { useTasks } from "../hooks/useTasks";
 
-/** Convert backend ChannelMessage to frontend MessageData */
-function toMessageData(msg: ChannelMessage): MessageData {
-  return {
+/** Convert backend Message to frontend MessageData */
+function toMessageData(msg: Message): MessageData {
+  const base = {
     id: msg.id,
-    author: msg.sender.name,
-    authorRole: msg.sender.type === "agent" ? "AGENT" : undefined,
+    author: msg.author.name,
+    authorType: msg.author.type,
     time: new Date(msg.createdAt).toLocaleTimeString("zh-CN", {
       hour: "2-digit",
       minute: "2-digit",
     }),
     content: msg.content,
-    replyCount: msg.replyCount,
+    messageType: msg.messageType,
+    threadId: msg.threadId,
   };
+
+  if (msg.messageType === "handoff" && msg.metadata) {
+    return {
+      ...base,
+      handoff: {
+        from: msg.metadata.handoffFrom ?? msg.author.name,
+        to: msg.metadata.handoffTo ?? "",
+        reason: msg.metadata.handoffReason ?? "",
+      },
+    };
+  }
+
+  return base;
 }
 
 export function ChannelPage() {
@@ -53,6 +70,15 @@ export function ChannelPage() {
     handleWS: msgWS,
   } = useMessages(activeId);
 
+  // Tasks
+  const {
+    tasks,
+    handleWS: tasksWS,
+  } = useTasks(activeId);
+
+  const [selectedTaskId, setSelectedTaskId] = useState<string | undefined>();
+  const selectedTask = tasks.find((t) => t.id === selectedTaskId);
+
   // Thread
   const [threadParentId, setThreadParentId] = useState<string>();
   const threadParent = rawMessages.find((m) => m.id === threadParentId);
@@ -67,8 +93,13 @@ export function ChannelPage() {
   useEffect(() => {
     const unsub1 = onWS(msgWS);
     const unsub2 = onWS(threadWS);
-    return () => { unsub1(); unsub2(); };
-  }, [onWS, msgWS, threadWS]);
+    const unsub3 = onWS(tasksWS);
+    return () => {
+      unsub1();
+      unsub2();
+      unsub3();
+    };
+  }, [onWS, msgWS, threadWS, tasksWS]);
 
   const handleSend = useCallback(
     async (content: string, asTask: boolean) => {
@@ -98,6 +129,7 @@ export function ChannelPage() {
         memberCount={activeChannel.members.length}
         onSettings={() => setShowSettings(true)}
       />
+      <TaskBar tasks={tasks} onSelectTask={setSelectedTaskId} />
       <div className="flex-1 flex overflow-hidden">
         {/* Message Column */}
         <div className="flex-1 flex flex-col min-w-0">
@@ -118,6 +150,15 @@ export function ChannelPage() {
           />
         </div>
 
+        {/* Task Panel */}
+        {selectedTask && (
+          <TaskPanel
+            task={selectedTask}
+            allTasks={tasks}
+            onClose={() => setSelectedTaskId(undefined)}
+          />
+        )}
+
         {/* Thread Panel */}
         {threadParentId && threadParent && (
           <ThreadPanel
@@ -130,13 +171,13 @@ export function ChannelPage() {
               <div className="flex items-start gap-2">
                 <div className="w-6 h-6 bg-black shrink-0 flex items-center justify-center">
                   <span className="text-white text-[8px] font-black">
-                    {threadParent.sender.name.slice(0, 2)}
+                    {threadParent.author.name.slice(0, 2)}
                   </span>
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="font-black text-[11px]">
-                      {threadParent.sender.name}
+                      {threadParent.author.name}
                     </span>
                     <span className="text-[9px] opacity-40">
                       {new Date(threadParent.createdAt).toLocaleTimeString("zh-CN", {
@@ -167,16 +208,16 @@ export function ChannelPage() {
             {replies.map((r) => (
               <ThreadMessage
                 key={r.id}
-                author={r.sender.name}
+                author={r.author.name}
                 time={new Date(r.createdAt).toLocaleTimeString("zh-CN", {
                   hour: "2-digit",
                   minute: "2-digit",
                 })}
                 content={r.content}
                 avatarBg={
-                  r.sender.type === "user" ? "bg-avatar-purple" : "bg-black"
+                  r.author.type === "user" ? "bg-avatar-purple" : "bg-black"
                 }
-                avatarIcon={r.sender.type === "user" ? "person" : undefined}
+                avatarIcon={r.author.type === "user" ? "person" : undefined}
               />
             ))}
           </ThreadPanel>

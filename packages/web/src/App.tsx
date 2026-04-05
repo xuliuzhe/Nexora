@@ -24,7 +24,12 @@ export const useApp = () => useContext(AppContext);
 export default function App() {
   const ws = useWebSocket();
   const { channels, loading: chLoading, refresh: refreshCh } = useChannels();
-  const { agents, loading: agLoading, handleWS: agWS, refresh: agRefresh } = useAgents();
+  const {
+    agents,
+    loading: agLoading,
+    handleWS: agWS,
+    refresh: agRefresh,
+  } = useAgents();
 
   // Subscribe to all channels when they load
   useEffect(() => {

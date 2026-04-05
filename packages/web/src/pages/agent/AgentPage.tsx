@@ -3,36 +3,29 @@ import { useNavigate, useParams } from "react-router";
 import { useApp } from "../../App";
 import { api } from "../../hooks/api";
 import { AgentConfigEditor } from "./AgentConfigEditor";
+import { AgentInstructionsEditor } from "./AgentInstructionsEditor";
 import { AgentMemoryManager } from "./AgentMemoryManager";
-import { AgentWorkspaceViewer } from "./AgentWorkspaceViewer";
 
 export interface AgentDetail {
-  name: string;
-  description: string;
-  model: "cheap" | "expensive";
-  autoUpgrade: boolean;
-  tools: string[];
-  memoryScope: "global" | "project" | "own";
-  systemPrompt?: string;
-  maxToolRounds: number;
-  maxDepth: number;
-  status: "online" | "busy" | "offline";
+  dirName: string;
+  config: {
+    name: string;
+    description: string;
+    skills: string[];
+    model: "cheap" | "standard" | "expensive";
+  };
+  instructions: string;
+  memory: string;
 }
 
-type Tab = "chat" | "config" | "memory" | "files";
+type Tab = "chat" | "config" | "instructions" | "memory";
 
 const tabs: { key: Tab; label: string }[] = [
   { key: "chat", label: "CHAT" },
   { key: "config", label: "CONFIG" },
+  { key: "instructions", label: "指令" },
   { key: "memory", label: "MEMORY" },
-  { key: "files", label: "FILES" },
 ];
-
-const STATUS_COLOR: Record<string, string> = {
-  online: "bg-green-400",
-  busy: "bg-yellow-400",
-  offline: "bg-zinc-400",
-};
 
 export function AgentPage() {
   const { agentName } = useParams<{ agentName: string }>();
@@ -76,20 +69,27 @@ export function AgentPage() {
   }
 
   const dmChannel = channels.find(
-    (c) => c.type === "dm" && (c.name === `DM:${detail.name}` || c.members.includes(detail.name)),
+    (c) =>
+      c.type === "dm" &&
+      (c.name === `DM:${detail.config.name}` ||
+        c.members.includes(detail.dirName)),
   );
 
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
       {/* Header */}
       <div className="thick-border-b px-6 py-4 flex items-center gap-4 shrink-0">
-        <div className={`w-3 h-3 border border-black ${STATUS_COLOR[detail.status] ?? "bg-zinc-400"}`} />
-        <h1 className="font-black text-xl uppercase tracking-tight">{detail.name}</h1>
+        <div className="w-3 h-3 border border-black bg-green-400" />
+        <h1 className="font-black text-xl uppercase tracking-tight">
+          {detail.config.name}
+        </h1>
         <span className="text-xs font-bold opacity-50 uppercase">
-          [{detail.model}]
+          [{detail.config.model}]
         </span>
-        {detail.description && (
-          <span className="text-sm opacity-60 truncate flex-1">{detail.description}</span>
+        {detail.config.description && (
+          <span className="text-sm opacity-60 truncate flex-1">
+            {detail.config.description}
+          </span>
         )}
       </div>
 
@@ -113,21 +113,27 @@ export function AgentPage() {
         {tab === "chat" && (
           <div className="p-8 flex flex-col items-start gap-4">
             <p className="text-sm font-medium opacity-70">
-              通过 DM 频道与 <span className="font-black">{detail.name}</span> 对话：
+              通过 DM 频道与{" "}
+              <span className="font-black">{detail.config.name}</span> 对话：
             </p>
             {dmChannel ? (
               <button
                 onClick={() => navigate(`/channel/${dmChannel.id}`)}
-                className="thick-border px-6 py-3 font-black uppercase tracking-wider text-sm bg-send-bg comic-shadow active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
+                className="thick-border px-6 py-3 font-black uppercase tracking-wider text-sm
+                  bg-send-bg comic-shadow active:translate-x-0.5 active:translate-y-0.5
+                  active:shadow-none"
               >
                 OPEN DM CHANNEL #{dmChannel.name}
               </button>
             ) : (
               <div className="flex flex-col gap-3">
-                <p className="text-sm opacity-50">还没有与此 Agent 的 DM 频道。</p>
+                <p className="text-sm opacity-50">
+                  还没有与此 Agent 的 DM 频道。
+                </p>
                 <button
                   onClick={() => navigate("/")}
-                  className="thick-border px-6 py-3 font-black uppercase tracking-wider text-sm hover:bg-black/5"
+                  className="thick-border px-6 py-3 font-black uppercase tracking-wider text-sm
+                    hover:bg-black/5"
                 >
                   ← CREATE DM FROM SIDEBAR
                 </button>
@@ -140,15 +146,13 @@ export function AgentPage() {
           <AgentConfigEditor agent={detail} onSaved={fetchDetail} />
         )}
 
-        {tab === "memory" && (
-          <div className="h-full">
-            <AgentMemoryManager agentName={detail.name} memoryScope={detail.memoryScope} />
-          </div>
+        {tab === "instructions" && (
+          <AgentInstructionsEditor agentName={detail.dirName} />
         )}
 
-        {tab === "files" && (
+        {tab === "memory" && (
           <div className="h-full">
-            <AgentWorkspaceViewer agentName={detail.name} />
+            <AgentMemoryManager agentName={detail.dirName} />
           </div>
         )}
       </div>

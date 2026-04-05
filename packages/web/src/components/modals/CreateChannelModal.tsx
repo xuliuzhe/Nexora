@@ -115,23 +115,19 @@ export function CreateChannelModal({ agents, onClose, onCreated }: CreateChannel
             <div className="thick-border p-2 max-h-40 overflow-y-auto space-y-1">
               {agents.map((agent) => (
                 <label
-                  key={agent.name}
+                  key={agent.dirName}
                   className="flex items-center gap-2 px-2 py-1 hover:bg-black/5 cursor-pointer"
                 >
                   <input
                     type={channelType === "dm" ? "radio" : "checkbox"}
-                    checked={selectedAgents.includes(agent.name)}
-                    onChange={() => toggleAgent(agent.name)}
+                    checked={selectedAgents.includes(agent.dirName)}
+                    onChange={() => toggleAgent(agent.dirName)}
                     className="border-2 border-black w-4 h-4"
                     name="agent-select"
                   />
                   <div
                     className={`w-2 h-2 border border-black ${
-                      agent.status === "online"
-                        ? "bg-green-400"
-                        : agent.status === "busy"
-                          ? "bg-yellow-400"
-                          : "bg-zinc-400"
+                      agent.status === "busy" ? "bg-yellow-400" : "bg-green-400"
                     }`}
                   />
                   <span className="text-sm font-medium">{agent.name}</span>
