@@ -1,125 +1,99 @@
-export type MessageRole = "user" | "assistant" | "system" | "tool";
+// Agent
+export interface AgentConfig {
+  name: string
+  description: string
+  skills: string[]
+  model: "cheap" | "standard" | "expensive"
+}
+
+// Channel
+export interface Channel {
+  _meta: true
+  id: string
+  name: string
+  type: "channel" | "dm"
+  members: string[]
+  dmAgent?: string
+  createdAt: string
+  archived: boolean
+}
+
+// Message
+export interface MessageAuthor {
+  type: "user" | "agent" | "system"
+  name: string
+}
+
+export type MessageType = "text" | "handoff" | "summary" | "system"
+
+export interface ToolCallRecord {
+  id: string
+  toolName: string
+  input: unknown
+  output: string
+  success: boolean
+  timestamp: string
+}
+
+export interface MessageMetadata {
+  handoffTo?: string
+  handoffFrom?: string
+  handoffReason?: string
+  taskId?: string
+  toolCalls?: ToolCallRecord[]
+}
 
 export interface Message {
-  role: MessageRole;
-  content: string;
-  toolCallId?: string;
-  toolCalls?: ToolCall[];
+  id: string
+  channelId: string
+  threadId?: string
+  author: MessageAuthor
+  content: string
+  messageType: MessageType
+  mentions: string[]
+  metadata?: MessageMetadata
+  createdAt: string
 }
 
-export interface ToolCall {
-  id: string;
-  name: string;
-  input: Record<string, unknown>;
-}
-
-export interface ToolResult {
-  success: boolean;
-  output: string;
-  error?: string;
-}
-
-export interface LLMResponse {
-  content: string;
-  toolCalls?: ToolCall[];
-  usage: { inputTokens: number; outputTokens: number };
-  model: string;
-  finishReason: string;
-}
-
-export type MemoryScope = "global" | "project" | "workflow" | "agent";
-export type MemoryCategory = "preference" | "knowledge" | "experience";
-
-export type ModelTier = "cheap" | "expensive";
-export type AgentMemoryScope = "global" | "project" | "own";
-
-export type WorkflowStepType = "script" | "tool" | "command" | "llm_decision";
-export type WorkflowStepStatus = "pending" | "running" | "success" | "failed" | "skipped";
-export type WorkflowRunStatus = "pending" | "running" | "success" | "failed" | "cancelled";
-
-export interface WSMessage {
-  type:
-    | "llm_chunk"
-    | "tool_start"
-    | "tool_progress"
-    | "tool_result"
-    | "agent_event"
-    | "workflow_step"
-    | "channel_message"
-    | "agent_status"
-    | "task_update"
-    | "done"
-    | "error";
-  taskId: string;
-  timestamp: number;
-  data: unknown;
-}
-
-// ---------------------------------------------------------------------------
-// Channel model
-// ---------------------------------------------------------------------------
-
-export type ChannelType = "channel" | "dm";
-
-export interface ChannelMeta {
-  _meta: true;
-  id: string;
-  name: string;
-  type: ChannelType;
-  description?: string;
-  members: string[];
-  createdAt: string;
-  archived?: boolean;
-}
-
-export interface ChannelMessage {
-  id: string;
-  channelId: string;
-  parentId?: string;
-  sender: { type: "user" | "agent"; name: string };
-  content: string;
-  mentions: string[];
-  role: MessageRole;
-  createdAt: string;
-  replyCount?: number;
-}
-
-// ---------------------------------------------------------------------------
-// Thread model
-// ---------------------------------------------------------------------------
-
-export interface ThreadSummary {
-  parentMessage: {
-    id: string;
-    content: string; // truncated to 100 chars
-    sender: { type: "user" | "agent"; name: string };
-    createdAt: string;
-  };
-  channelId: string;
-  channelName: string;
-  replyCount: number;
-  lastReplyAt: string; // ISO timestamp of last reply
-}
-
-// ---------------------------------------------------------------------------
-// Task model
-// ---------------------------------------------------------------------------
-
-export type TaskStatus = "todo" | "in_progress" | "in_review" | "done";
+// Task
+export type TaskStatus =
+  | "todo" | "executing" | "verifying" | "fixing"
+  | "done" | "blocked" | "escalated"
 
 export interface Task {
-  id: number;
-  channelId: string;
-  status: TaskStatus;
-  description: string;
-  assignee?: string;
-  sourceMessageId?: string;
-  createdAt: string;
-  updatedAt: string;
+  id: string
+  channelId: string
+  title: string
+  description: string
+  acceptanceCriteria: string[]
+  status: TaskStatus
+  assignee?: string
+  verifier?: string
+  parentTaskId?: string
+  dependsOn: string[]
+  previousStatus?: string
+  verifyCount: number
+  maxVerifyAttempts: number
+  evidence: string[]
+  createdAt: string
+  updatedAt: string
 }
 
-// ---------------------------------------------------------------------------
-// Agent status
-// ---------------------------------------------------------------------------
+// WebSocket
+export type WSMessage =
+  | { type: "channel_message"; channelId: string; message: Message }
+  | { type: "task_update"; channelId: string; task: Task }
+  | { type: "agent_status"; agentName: string; status: "idle" | "busy" }
+  | { type: "handoff"; channelId: string; from: string; to: string; reason: string }
+  | { type: "error"; channelId?: string; error: string }
 
-export type AgentStatus = "online" | "busy" | "offline";
+// Cost
+export interface CostEntry {
+  agentName: string
+  channelId: string
+  costUsd: number
+  inputTokens: number
+  outputTokens: number
+  model: string
+  timestamp: string
+}
