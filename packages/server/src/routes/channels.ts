@@ -1,108 +1,150 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
-import { CreateChannelSchema, SendMessageSchema, UpdateChannelSchema } from "@nexora/shared";
+import { z } from "zod";
+import { CreateChannelSchema, SendMessageSchema } from "@nexora/shared";
 import type { ChannelStore } from "../storage/channel.js";
 import type { ChannelService } from "../services/channelService.js";
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
 
 export interface ChannelRouteDeps {
   channelStore: ChannelStore;
   channelService: ChannelService;
 }
 
+const UpdateChannelSchema = z.object({
+  name: z.string().min(1).optional(),
+  archived: z.boolean().optional(),
+});
+
+const AddMemberSchema = z.object({ agentName: z.string().min(1) });
+
+// ---------------------------------------------------------------------------
+// Route factory
+// ---------------------------------------------------------------------------
+
 export function createChannelRoutes(deps: ChannelRouteDeps) {
-  return new Hono()
+  const app = new Hono();
 
-    // List channels
-    .get("/", async (c) => {
-      const channels = await deps.channelStore.list();
-      return c.json(channels);
-    })
+  // GET / — list channels
+  app.get("/", async (c) => {
+    const channels = await deps.channelStore.list();
+    return c.json(channels);
+  });
 
-    // Create channel
-    .post("/", zValidator("json", CreateChannelSchema), async (c) => {
-      const body = c.req.valid("json");
-      const channel = await deps.channelStore.create({
-        name: body.name,
-        type: body.type,
-        description: body.description,
-        members: body.members,
-      });
-      return c.json(channel, 201);
-    })
-
-    // Get channel details
-    .get("/:id", async (c) => {
-      const id = c.req.param("id");
-      const channel = await deps.channelStore.get(id);
-      if (!channel) return c.json({ error: "Channel not found" }, 404);
-      return c.json(channel);
-    })
-
-    // Get main timeline messages
-    .get("/:id/messages", async (c) => {
-      const id = c.req.param("id");
-      const messages = await deps.channelStore.getMainMessages(id);
-      return c.json(messages);
-    })
-
-    // Send a message
-    .post("/:id/messages", zValidator("json", SendMessageSchema), async (c) => {
-      const id = c.req.param("id");
-      const body = c.req.valid("json");
-      try {
-        const message = await deps.channelService.sendMessage(id, body.content, {
-          parentId: body.parentId,
-          asTask: body.asTask,
-        });
-        return c.json(message, 201);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        return c.json({ error: msg }, 400);
-      }
-    })
-
-    // Get thread replies
-    .get("/:id/threads/:msgId", async (c) => {
-      const id = c.req.param("id");
-      const msgId = c.req.param("msgId");
-      const messages = await deps.channelStore.getThreadMessages(id, msgId);
-      return c.json(messages);
-    })
-
-    // Reply in thread
-    .post(
-      "/:id/threads/:msgId",
-      zValidator("json", SendMessageSchema),
-      async (c) => {
-        const id = c.req.param("id");
-        const msgId = c.req.param("msgId");
-        const body = c.req.valid("json");
-        try {
-          const message = await deps.channelService.sendMessage(id, body.content, {
-            parentId: msgId,
-          });
-          return c.json(message, 201);
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          return c.json({ error: msg }, 400);
-        }
-      },
-    )
-
-    // Update channel
-    .patch("/:id", zValidator("json", UpdateChannelSchema), async (c) => {
-      const id = c.req.param("id");
-      const body = c.req.valid("json");
-      const updated = await deps.channelStore.update(id, body);
-      if (!updated) return c.json({ error: "Channel not found" }, 404);
-      return c.json(updated);
-    })
-
-    // Delete channel
-    .delete("/:id", async (c) => {
-      const id = c.req.param("id");
-      const deleted = await deps.channelStore.delete(id);
-      if (!deleted) return c.json({ error: "Channel not found" }, 404);
-      return c.json({ ok: true });
+  // POST / — create channel
+  app.post("/", zValidator("json", CreateChannelSchema), async (c) => {
+    const body = c.req.valid("json");
+    const channel = await deps.channelStore.create({
+      name: body.name,
+      type: body.type,
+      members: body.members,
+      dmAgent: body.dmAgent,
     });
+    return c.json(channel, 201);
+  });
+
+  // GET /:id — channel detail
+  app.get("/:id", async (c) => {
+    const id = c.req.param("id");
+    const channel = await deps.channelStore.get(id);
+    if (!channel) return c.json({ error: "Channel not found" }, 404);
+    return c.json(channel);
+  });
+
+  // PATCH /:id — update name / archived
+  app.patch("/:id", zValidator("json", UpdateChannelSchema), async (c) => {
+    const id = c.req.param("id");
+    const body = c.req.valid("json");
+    try {
+      const updated = await deps.channelStore.update(id, body);
+      return c.json(updated);
+    } catch {
+      return c.json({ error: "Channel not found" }, 404);
+    }
+  });
+
+  // DELETE /:id — archive channel
+  app.delete("/:id", async (c) => {
+    const id = c.req.param("id");
+    try {
+      await deps.channelStore.update(id, { archived: true });
+      return c.json({ ok: true });
+    } catch {
+      return c.json({ error: "Channel not found" }, 404);
+    }
+  });
+
+  // POST /:id/members — add member
+  app.post("/:id/members", zValidator("json", AddMemberSchema), async (c) => {
+    const id = c.req.param("id");
+    const { agentName } = c.req.valid("json");
+    try {
+      await deps.channelStore.addMember(id, agentName);
+      return c.json({ ok: true });
+    } catch {
+      return c.json({ error: "Channel not found" }, 404);
+    }
+  });
+
+  // DELETE /:id/members/:name — remove member
+  app.delete("/:id/members/:name", async (c) => {
+    const id = c.req.param("id");
+    const name = c.req.param("name");
+    try {
+      await deps.channelStore.removeMember(id, name);
+      return c.json({ ok: true });
+    } catch {
+      return c.json({ error: "Channel not found" }, 404);
+    }
+  });
+
+  // GET /:id/messages — main timeline messages
+  app.get("/:id/messages", async (c) => {
+    const id = c.req.param("id");
+    const before = c.req.query("before");
+    const limitStr = c.req.query("limit");
+    const limit = limitStr ? Number(limitStr) : undefined;
+    const messages = await deps.channelStore.getMainMessages(id, { before, limit });
+    return c.json(messages);
+  });
+
+  // POST /:id/messages — send message
+  app.post("/:id/messages", zValidator("json", SendMessageSchema), async (c) => {
+    const id = c.req.param("id");
+    const body = c.req.valid("json");
+    try {
+      const message = await deps.channelService.handleMessage(id, body.content, body.threadId);
+      return c.json(message, 201);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return c.json({ error: msg }, 400);
+    }
+  });
+
+  // GET /:id/threads/:threadId — thread messages
+  app.get("/:id/threads/:threadId", async (c) => {
+    const id = c.req.param("id");
+    const threadId = c.req.param("threadId");
+    const messages = await deps.channelStore.getThreadMessages(id, threadId);
+    return c.json(messages);
+  });
+
+  // POST /:id/threads/:threadId — reply in thread
+  app.post("/:id/threads/:threadId", zValidator("json", SendMessageSchema), async (c) => {
+    const id = c.req.param("id");
+    const threadId = c.req.param("threadId");
+    const body = c.req.valid("json");
+    try {
+      const message = await deps.channelService.handleThreadReply(id, threadId, body.content);
+      return c.json(message, 201);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return c.json({ error: msg }, 400);
+    }
+  });
+
+  return app;
 }

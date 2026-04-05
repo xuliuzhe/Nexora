@@ -10,31 +10,5 @@
     "rootDir": "src"
   },
   "include": ["src"],
-  "exclude": [
-    "src/engine",
-    "src/bootstrap.ts",
-    "src/index.ts",
-    "src/lark",
-    "src/memory",
-    "src/settlement",
-    "src/trace",
-    "src/workflow",
-    "src/cost",
-    "src/cron",
-    "src/services/agentExecutor.ts",
-    "src/services/agentExecutor.test.ts",
-    "src/services/agentStatus.ts",
-    "src/services/channelService.ts",
-    "src/routes/agents.ts",
-    "src/routes/channels.ts",
-    "src/routes/cost.ts",
-    "src/routes/proposals.ts",
-    "src/routes/settings.ts",
-    "src/routes/tasks.ts",
-    "src/routes/threads.ts",
-    "src/routes/traces.ts",
-    "src/routes/workflows.ts",
-    "src/routes/ws.ts",
-    "src/agent/registry.test.ts"
-  ]
+  "exclude": ["src/workflow", "src/cron"]
 }

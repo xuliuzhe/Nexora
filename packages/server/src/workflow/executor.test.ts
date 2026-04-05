@@ -1,13 +1,12 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import { mkdtemp, rm, writeFile, mkdir } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WorkflowExecutor, parseTimeout } from "./executor";
-import { ToolRegistry } from "../engine/tools/registry";
+import { ToolRegistry } from "./toolRegistry";
 import type { WorkflowDef } from "@nexora/shared";
 import type { WorkflowRunContext } from "./types";
-import type { Tool } from "../engine/tools/types";
-import { z } from "zod";
+import type { WorkflowTool } from "./toolRegistry";
 
 function makeContext(workflowId: string): WorkflowRunContext {
   return {
@@ -17,16 +16,11 @@ function makeContext(workflowId: string): WorkflowRunContext {
   };
 }
 
-function makeTool(name: string, output: string, success = true): Tool {
+function makeTool(name: string, output: string, success = true): WorkflowTool {
   return {
     name,
     description: `Test tool: ${name}`,
-    inputSchema: z.record(z.unknown()),
-    isConcurrencySafe: true,
-    isReadOnly: true,
-    dangerLevel: "safe",
     call: async () => ({ success, output, error: success ? undefined : output }),
-    toJSON: () => ({ name, description: "", input_schema: {} }),
   };
 }
 

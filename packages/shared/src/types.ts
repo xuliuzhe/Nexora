@@ -6,6 +6,8 @@ export interface AgentConfig {
   model: "cheap" | "standard" | "expensive"
 }
 
+export type AgentStatus = "idle" | "busy" | "online" | "offline"
+
 // Channel
 export interface Channel {
   _meta: true
@@ -83,7 +85,7 @@ export interface Task {
 export type WSMessage =
   | { type: "channel_message"; channelId: string; message: Message }
   | { type: "task_update"; channelId: string; task: Task }
-  | { type: "agent_status"; agentName: string; status: "idle" | "busy" }
+  | { type: "agent_status"; agentName: string; status: AgentStatus }
   | { type: "handoff"; channelId: string; from: string; to: string; reason: string }
   | { type: "error"; channelId?: string; error: string }
 

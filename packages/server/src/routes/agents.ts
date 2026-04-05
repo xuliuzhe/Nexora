@@ -1,61 +1,29 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { readdir, readFile, stat, writeFile, unlink, mkdir } from "node:fs/promises";
-import { join, basename, relative } from "node:path";
+import { mkdir, readFile, writeFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
 import { stringify as toYaml } from "yaml";
-import { AgentConfigSchema, CreateAgentSchema, UpdateAgentSchema } from "@nexora/shared";
-import type { AgentRegistry } from "../agent/registry.js";
-import type { AgentStatusManager } from "../services/agentStatus.js";
-import type { ChannelStore } from "../storage/channel.js";
-import type { LLMClient } from "../engine/api/types.js";
+import { CreateAgentSchema, UpdateAgentSchema, AgentConfigSchema } from "@nexora/shared";
+import { listAgents, loadAgent } from "../agent/loader.js";
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
 export interface AgentRouteDeps {
-  agentRegistry: AgentRegistry;
-  agentStatus: AgentStatusManager;
   agentsDir: string;
-  memoryDir: string;
-  channelStore: ChannelStore;
-  cheapClient?: LLMClient;
 }
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-function getMemoryScopeDir(memoryDir: string, scope: string, agentName: string): string {
-  if (scope === "own") return join(memoryDir, "agent", agentName);
-  if (scope === "project") return join(memoryDir, "project");
-  return join(memoryDir, "global");
-}
-
-function validateMemoryFilename(filename: string): boolean {
-  if (filename !== basename(filename)) return false;
-  if (!filename.endsWith(".md")) return false;
-  if (filename.includes("..")) return false;
-  return filename.length > 0;
-}
-
-async function listFilesRecursive(dir: string, root: string): Promise<string[]> {
-  const results: string[] = [];
-  try {
-    const entries = await readdir(dir, { withFileTypes: true });
-    for (const entry of entries) {
-      const full = join(dir, entry.name);
-      if (entry.isDirectory()) {
-        results.push(...(await listFilesRecursive(full, root)));
-      } else {
-        results.push(relative(root, full).replace(/\\/g, "/"));
-      }
-    }
-  } catch {
-    // Directory may not exist
+function validateFilename(filename: string): boolean {
+  if (filename.includes("..") || filename.includes("/") || filename.includes("\\")) {
+    return false;
   }
-  return results;
+  return filename.length > 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -66,334 +34,165 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
   const app = new Hono();
 
   // -------------------------------------------------------------------------
-  // GET / — list all agents with status
+  // GET / — list all agents
   // -------------------------------------------------------------------------
-  app.get("/", (c) => {
-    const agents = deps.agentRegistry.list().map((a) => ({
-      name: a.name,
-      description: a.description,
-      model: a.model,
-      tools: a.tools,
-      status: deps.agentStatus.getStatus(a.name),
-    }));
-    return c.json(agents);
+  app.get("/", async (c) => {
+    const dirNames = await listAgents(deps.agentsDir);
+    const agents = await Promise.all(
+      dirNames.map(async (dirName) => {
+        try {
+          const loaded = await loadAgent(deps.agentsDir, dirName);
+          return { ...loaded.config, dirName };
+        } catch {
+          return null;
+        }
+      }),
+    );
+    return c.json(agents.filter(Boolean));
   });
 
   // -------------------------------------------------------------------------
-  // POST /generate-prompt — AI generate systemPrompt from name + description
-  // -------------------------------------------------------------------------
-  app.post(
-    "/generate-prompt",
-    zValidator(
-      "json",
-      z.object({ name: z.string(), description: z.string().optional() }),
-    ),
-    async (c) => {
-      if (!deps.cheapClient) {
-        return c.json({ error: "LLM not available" }, 503);
-      }
-
-      const { name, description } = c.req.valid("json");
-      const desc = description?.trim() ? `，描述为"${description.trim()}"` : "";
-
-      const result = await deps.cheapClient.chat({
-        messages: [
-          {
-            role: "user",
-            content: `请为一个名为"${name}"${desc}的 AI Agent 生成专业的 system prompt。
-
-要求：
-1. 用中文编写
-2. 明确角色定位和专业领域
-3. 列出核心职责（3-5条）
-4. 包含回复规范（简洁、专业、中文）
-5. 直接输出 prompt 内容，不要包裹在代码块中，不要加标题或解释`,
-          },
-        ],
-        maxTokens: 1024,
-        temperature: 0.7,
-      });
-
-      return c.json({ systemPrompt: result.content.trim() });
-    },
-  );
-
-  // -------------------------------------------------------------------------
-  // POST / — create new agent
+  // POST / — create new agent (directory-based)
   // -------------------------------------------------------------------------
   app.post("/", zValidator("json", CreateAgentSchema), async (c) => {
     const body = c.req.valid("json");
+    const agentDir = join(deps.agentsDir, body.name);
 
-    if (deps.agentRegistry.has(body.name)) {
+    const existing = await listAgents(deps.agentsDir);
+    if (existing.includes(body.name)) {
       return c.json({ error: `Agent '${body.name}' already exists` }, 409);
     }
 
-    // Auto-generate systemPrompt if not provided
-    let { systemPrompt } = body;
-    if (!systemPrompt && deps.cheapClient) {
-      const desc = body.description?.trim()
-        ? `，描述为"${body.description.trim()}"`
-        : "";
-      try {
-        const res = await deps.cheapClient.chat({
-          messages: [
-            {
-              role: "user",
-              content: `请为一个名为"${body.name}"${desc}的 AI Agent 生成专业的 system prompt。要求：用中文编写，明确角色定位，列出3-5条核心职责，包含回复规范。直接输出 prompt 内容，不要代码块或解释。`,
-            },
-          ],
-          maxTokens: 1024,
-        });
-        systemPrompt = res.content.trim();
-      } catch {
-        // Fallback: proceed without systemPrompt
-      }
-    }
+    await mkdir(join(agentDir, "memory"), { recursive: true });
 
-    const yamlContent = toYaml({
-      name: body.name,
-      description: body.description,
-      model: body.model,
-      autoUpgrade: body.autoUpgrade,
-      tools: body.tools,
-      memoryScope: body.memoryScope,
-      systemPrompt,
-      maxToolRounds: body.maxToolRounds,
-      maxDepth: body.maxDepth,
-    });
+    const config = AgentConfigSchema.parse(body);
+    await writeFile(join(agentDir, "agent.yaml"), toYaml(config), "utf-8");
+    await writeFile(join(agentDir, "AGENT.md"), "", "utf-8");
+    await writeFile(join(agentDir, "memory", "MEMORY.md"), "", "utf-8");
 
-    await writeFile(join(deps.agentsDir, `${body.name}.yaml`), yamlContent, "utf-8");
-
-    const parsed = AgentConfigSchema.parse({ ...body, systemPrompt });
-    deps.agentRegistry.register(parsed);
-    deps.agentStatus.setStatus(body.name, "online");
-
-    // Create DM channel for the new agent
-    const dmName = `DM:${body.name}`;
-    const existing = await deps.channelStore.list();
-    const hasDm = existing.some((ch) => ch.name === dmName);
-    if (!hasDm) {
-      await deps.channelStore.create({
-        name: dmName,
-        type: "dm",
-        members: ["user", body.name],
-      });
-    }
-
-    return c.json(parsed, 201);
+    return c.json(config, 201);
   });
 
   // -------------------------------------------------------------------------
-  // GET /:name — agent detail (full config + status)
+  // GET /:name — agent detail
   // -------------------------------------------------------------------------
-  app.get("/:name", (c) => {
+  app.get("/:name", async (c) => {
     const name = c.req.param("name");
-    // Guard: don't match sub-paths that have more segments
-    if (name.includes("/")) {
-      return c.json({ error: "Not found" }, 404);
-    }
-    const agent = deps.agentRegistry.get(name);
-    if (!agent) {
+    try {
+      const loaded = await loadAgent(deps.agentsDir, name);
+      return c.json({ ...loaded.config, dirName: loaded.dirName });
+    } catch {
       return c.json({ error: `Agent '${name}' not found` }, 404);
     }
-    return c.json({ ...agent, status: deps.agentStatus.getStatus(name) });
   });
 
   // -------------------------------------------------------------------------
-  // PUT /:name — update agent
+  // PUT /:name — update agent.yaml
   // -------------------------------------------------------------------------
   app.put("/:name", zValidator("json", UpdateAgentSchema), async (c) => {
     const name = c.req.param("name");
     const patch = c.req.valid("json");
 
-    const existing = deps.agentRegistry.get(name);
-    if (!existing) {
+    let loaded;
+    try {
+      loaded = await loadAgent(deps.agentsDir, name);
+    } catch {
       return c.json({ error: `Agent '${name}' not found` }, 404);
     }
 
-    const merged = {
-      ...existing,
-      ...Object.fromEntries(
-        Object.entries(patch).filter(([, v]) => v !== undefined),
-      ),
-    };
-
-    const validated = AgentConfigSchema.parse(merged);
-
-    const yamlContent = toYaml({
-      name: validated.name,
-      description: validated.description,
-      model: validated.model,
-      autoUpgrade: validated.autoUpgrade,
-      tools: validated.tools,
-      memoryScope: validated.memoryScope,
-      systemPrompt: validated.systemPrompt,
-      maxToolRounds: validated.maxToolRounds,
-      maxDepth: validated.maxDepth,
+    const merged = AgentConfigSchema.parse({
+      ...loaded.config,
+      ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)),
     });
 
-    await writeFile(join(deps.agentsDir, `${name}.yaml`), yamlContent, "utf-8");
-    deps.agentRegistry.register(validated);
-
-    return c.json(validated);
+    await writeFile(join(deps.agentsDir, name, "agent.yaml"), toYaml(merged), "utf-8");
+    return c.json(merged);
   });
 
   // -------------------------------------------------------------------------
-  // DELETE /:name — delete agent
+  // GET /:name/instructions — read AGENT.md
   // -------------------------------------------------------------------------
-  app.delete("/:name", async (c) => {
+  app.get("/:name/instructions", async (c) => {
     const name = c.req.param("name");
-
-    if (!deps.agentRegistry.has(name)) {
-      return c.json({ error: `Agent '${name}' not found` }, 404);
-    }
-
-    deps.agentRegistry.remove(name);
-    deps.agentStatus.setStatus(name, "offline");
-
-    const yamlPath = join(deps.agentsDir, `${name}.yaml`);
     try {
-      await unlink(yamlPath);
+      const content = await readFile(join(deps.agentsDir, name, "AGENT.md"), "utf-8");
+      return c.json({ content });
     } catch {
-      // YAML may not exist on disk (registered programmatically)
-    }
-
-    return c.json({ deleted: true, name });
-  });
-
-  // -------------------------------------------------------------------------
-  // GET /:name/memory — list memory files for agent scope
-  // -------------------------------------------------------------------------
-  app.get("/:name/memory", async (c) => {
-    const name = c.req.param("name");
-    const agent = deps.agentRegistry.get(name);
-    if (!agent) {
-      return c.json({ error: `Agent '${name}' not found` }, 404);
-    }
-
-    const scopeDir = getMemoryScopeDir(deps.memoryDir, agent.memoryScope, name);
-    const files = await listFilesRecursive(scopeDir, scopeDir);
-    return c.json(files);
-  });
-
-  // -------------------------------------------------------------------------
-  // GET /:name/memory/:filename — read a memory file
-  // -------------------------------------------------------------------------
-  app.get("/:name/memory/:filename", async (c) => {
-    const name = c.req.param("name");
-    const filename = c.req.param("filename");
-
-    if (!validateMemoryFilename(filename)) {
-      return c.json({ error: "Invalid filename" }, 400);
-    }
-
-    const agent = deps.agentRegistry.get(name);
-    if (!agent) {
-      return c.json({ error: `Agent '${name}' not found` }, 404);
-    }
-
-    const scopeDir = getMemoryScopeDir(deps.memoryDir, agent.memoryScope, name);
-    const fullPath = join(scopeDir, filename);
-
-    try {
-      const content = await readFile(fullPath, "utf-8");
-      return c.json({ filename, content });
-    } catch (err: any) {
-      if (err.code === "ENOENT") {
-        return c.json({ error: "File not found" }, 404);
-      }
-      return c.json({ error: "Failed to read file" }, 500);
+      return c.json({ content: "" });
     }
   });
 
   // -------------------------------------------------------------------------
-  // PUT /:name/memory/:filename — write/update a memory file
+  // PUT /:name/instructions — write AGENT.md
   // -------------------------------------------------------------------------
   app.put(
-    "/:name/memory/:filename",
+    "/:name/instructions",
     zValidator("json", z.object({ content: z.string() })),
     async (c) => {
       const name = c.req.param("name");
-      const filename = c.req.param("filename");
       const { content } = c.req.valid("json");
-
-      if (!validateMemoryFilename(filename)) {
-        return c.json({ error: "Invalid filename" }, 400);
-      }
-
-      const agent = deps.agentRegistry.get(name);
-      if (!agent) {
-        return c.json({ error: `Agent '${name}' not found` }, 404);
-      }
-
-      const scopeDir = getMemoryScopeDir(deps.memoryDir, agent.memoryScope, name);
-      await mkdir(scopeDir, { recursive: true });
-      const fullPath = join(scopeDir, filename);
-      await writeFile(fullPath, content, "utf-8");
-
-      return c.json({ filename, saved: true });
+      const agentDir = join(deps.agentsDir, name);
+      await mkdir(agentDir, { recursive: true });
+      await writeFile(join(agentDir, "AGENT.md"), content, "utf-8");
+      return c.json({ saved: true });
     },
   );
 
   // -------------------------------------------------------------------------
-  // DELETE /:name/memory/:filename — delete a memory file
+  // GET /:name/memory — list files in memory/ dir
   // -------------------------------------------------------------------------
-  app.delete("/:name/memory/:filename", async (c) => {
+  app.get("/:name/memory", async (c) => {
     const name = c.req.param("name");
-    const filename = c.req.param("filename");
+    const memDir = join(deps.agentsDir, name, "memory");
+    try {
+      const entries = await readdir(memDir, { withFileTypes: true });
+      const files = entries.filter((e) => e.isFile()).map((e) => e.name);
+      return c.json(files);
+    } catch {
+      return c.json([]);
+    }
+  });
 
-    if (!validateMemoryFilename(filename)) {
+  // -------------------------------------------------------------------------
+  // GET /:name/memory/:file — read specific memory file
+  // -------------------------------------------------------------------------
+  app.get("/:name/memory/:file", async (c) => {
+    const name = c.req.param("name");
+    const file = c.req.param("file");
+
+    if (!validateFilename(file)) {
       return c.json({ error: "Invalid filename" }, 400);
     }
 
-    const agent = deps.agentRegistry.get(name);
-    if (!agent) {
-      return c.json({ error: `Agent '${name}' not found` }, 404);
-    }
-
-    const scopeDir = getMemoryScopeDir(deps.memoryDir, agent.memoryScope, name);
-    const fullPath = join(scopeDir, filename);
-
     try {
-      await unlink(fullPath);
-      return c.json({ deleted: true, filename });
-    } catch (err: any) {
-      if (err.code === "ENOENT") {
-        return c.json({ error: "File not found" }, 404);
-      }
-      return c.json({ error: "Failed to delete file" }, 500);
-    }
-  });
-
-  // -------------------------------------------------------------------------
-  // GET /:name/workspace — list workspace files
-  // -------------------------------------------------------------------------
-  app.get("/:name/workspace", async (c) => {
-    const name = c.req.param("name");
-    const agentDir = join(deps.memoryDir, "workflow", name);
-    const files = await listFilesRecursive(agentDir, agentDir);
-    return c.json(files);
-  });
-
-  // -------------------------------------------------------------------------
-  // GET /:name/workspace/* — read a workspace file
-  // -------------------------------------------------------------------------
-  app.get("/:name/workspace/*", async (c) => {
-    const name = c.req.param("name");
-    const filePath = c.req.path.split("/workspace/").slice(1).join("/workspace/");
-    const fullPath = join(deps.memoryDir, "workflow", name, filePath);
-
-    try {
-      const file = Bun.file(fullPath);
-      if (!(await file.exists())) {
-        return c.json({ error: "File not found" }, 404);
-      }
-      const content = await file.text();
-      return c.json({ path: filePath, content });
+      const content = await readFile(join(deps.agentsDir, name, "memory", file), "utf-8");
+      return c.json({ file, content });
     } catch {
-      return c.json({ error: "Failed to read file" }, 500);
+      return c.json({ error: "File not found" }, 404);
     }
   });
+
+  // -------------------------------------------------------------------------
+  // PUT /:name/memory/:file — write specific memory file
+  // -------------------------------------------------------------------------
+  app.put(
+    "/:name/memory/:file",
+    zValidator("json", z.object({ content: z.string() })),
+    async (c) => {
+      const name = c.req.param("name");
+      const file = c.req.param("file");
+      const { content } = c.req.valid("json");
+
+      if (!validateFilename(file)) {
+        return c.json({ error: "Invalid filename" }, 400);
+      }
+
+      const memDir = join(deps.agentsDir, name, "memory");
+      await mkdir(memDir, { recursive: true });
+      await writeFile(join(memDir, file), content, "utf-8");
+      return c.json({ saved: true });
+    },
+  );
 
   return app;
 }

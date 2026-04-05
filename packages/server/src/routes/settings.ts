@@ -1,61 +1,28 @@
 import { Hono } from "hono";
-import type { ToolRegistry } from "../engine/tools/registry.js";
-import type { AgentRegistry } from "../agent/registry.js";
-import type { AgentStatusManager } from "../services/agentStatus.js";
-
-export interface SettingsRouteDeps {
-  toolRegistry: ToolRegistry;
-  agentRegistry: AgentRegistry;
-  agentStatus?: AgentStatusManager;
-  llmInfo?: {
-    cheap?: { provider: string; model: string; baseUrl?: string };
-    expensive?: { provider: string; model: string; baseUrl?: string };
-  };
-}
 
 /**
- * Create settings/tools/agents routes.
- * Without deps, returns stub data (echo mode).
+ * Settings route — returns system status overview.
+ * Simplified for v3: no LLM client or tool registry deps.
  */
-export function createSettingsRoutes(deps?: SettingsRouteDeps) {
+export function createSettingsRoutes() {
   return new Hono()
-
-    // GET /api/settings — system status overview
     .get("/", (c) => {
       return c.json({
-        version: "0.2.0",
-        mode: deps ? "llm" : "echo",
-        cheap: deps?.llmInfo?.cheap ?? null,
-        expensive: deps?.llmInfo?.expensive ?? null,
+        version: "3.0.0",
+        mode: "sdk",
       });
     });
 }
 
 /**
- * Create tools listing route.
+ * Tools route — stub for v3 (tools are provided by Claude SDK).
  */
-export function createToolsRoutes(deps?: SettingsRouteDeps) {
+export function createToolsRoutes() {
   return new Hono()
-
-    // GET /api/tools — list registered tools
-    .get("/", (c) => {
-      if (!deps) {
-        return c.json([]);
-      }
-      const tools = deps.toolRegistry.getAll().map((t) => ({
-        name: t.name,
-        description: t.description,
-        isReadOnly: t.isReadOnly,
-        dangerLevel: t.dangerLevel,
-      }));
-      return c.json(tools);
-    });
+    .get("/", (c) => c.json([]));
 }
 
-/**
- * Default exports for echo mode (no deps).
- */
+// Default echo-mode exports
 export const settingsRoutes = createSettingsRoutes();
 export const toolsRoutes = createToolsRoutes();
-/** Echo-mode agents route: returns empty list (no registry available). */
 export const agentsRoutes = new Hono().get("/", (c) => c.json([]));

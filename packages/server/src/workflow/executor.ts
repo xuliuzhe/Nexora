@@ -1,6 +1,6 @@
 import { dirname } from "node:path";
 import type { WorkflowDef, WorkflowStep } from "@nexora/shared";
-import type { ToolRegistry } from "../engine/tools/registry";
+import type { ToolRegistry } from "./toolRegistry.js";
 import type {
   WorkflowRunContext,
   StepResult,
