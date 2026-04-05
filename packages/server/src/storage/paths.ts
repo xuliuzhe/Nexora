@@ -11,3 +11,4 @@ export function getCostDir() { return join(getDataDir(), "cost"); }
 export function getProposalsDir() { return join(getDataDir(), "proposals"); }
 export function getChannelsDir() { return join(getDataDir(), "channels"); }
 export function getTasksDir() { return join(getDataDir(), "tasks"); }
+export function getAgentsDir() { return join(getDataDir(), "..", "agents"); }
