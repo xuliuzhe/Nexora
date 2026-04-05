@@ -68,7 +68,8 @@ export class ChannelService {
 
     if (target) {
       // Fire async — don't block the HTTP response
-      this.executeAgentReply(channelId, target, message.id).catch((err) => {
+      // Main timeline: agent replies without threadId so they appear in the timeline
+      this.executeAgentReply(channelId, target, undefined).catch((err) => {
         console.error(`[channel-service] Agent ${target} reply failed:`, err);
       });
     } else if (dispatch.rule === "infer") {
@@ -124,7 +125,7 @@ export class ChannelService {
   private async executeAgentReply(
     channelId: string,
     agentName: string,
-    threadId: string,
+    threadId: string | undefined,
   ): Promise<void> {
     const agent = await loadAgent(this.deps.agentsDir, agentName);
     const modelTier = agent.config.model;
@@ -144,7 +145,9 @@ export class ChannelService {
     const systemPrompt = buildSystemPrompt(agent, {});
 
     // Fetch recent messages for context (last 20)
-    const recentMessages = await this.deps.channelStore.getMainMessages(channelId, { limit: 20 });
+    const recentMessages = threadId
+      ? await this.deps.channelStore.getThreadMessages(channelId, threadId)
+      : await this.deps.channelStore.getMainMessages(channelId, { limit: 20 });
     const chatMessages: Anthropic.MessageParam[] = recentMessages.map((m) => ({
       role: m.author.type === "user" ? "user" as const : "assistant" as const,
       content: m.content,
