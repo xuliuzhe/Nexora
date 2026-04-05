@@ -1,184 +1,180 @@
-import { readdir, mkdir, unlink } from "node:fs/promises";
-import { join } from "node:path";
-import type { ChannelMeta, ChannelMessage, ThreadSummary } from "@nexora/shared";
-import { appendJsonl, readJsonl } from "./jsonl";
-import { withFileLock } from "./lock";
+import { readdir, mkdir } from "node:fs/promises"
+import { join } from "node:path"
+import type { Channel, Message, MessageAuthor, MessageType } from "@nexora/shared"
+import { appendJsonl, readJsonl } from "./jsonl"
 
 export interface CreateChannelInput {
-  name: string;
-  type: "channel" | "dm";
-  description?: string;
-  members: string[];
+  name: string
+  type: "channel" | "dm"
+  members: string[]
+  dmAgent?: string
 }
 
+export interface AddMessageInput {
+  author: MessageAuthor
+  content: string
+  messageType?: MessageType
+  mentions?: string[]
+  threadId?: string
+  metadata?: Message["metadata"]
+}
+
+export interface GetMainMessagesOpts {
+  limit?: number
+  before?: string // createdAt ISO 时间戳
+}
+
+type ChannelLine = Channel | Message
+
+/**
+ * ChannelStore — 基于 JSONL 的 Channel + Message 存储。
+ *
+ * 文件格式：data/channels/{channelId}.jsonl
+ *   第一行及后续 _meta:true 行 = Channel meta（更新时追加新行，get 返回最新）
+ *   其余行 = Message
+ */
 export class ChannelStore {
-  constructor(
-    private readonly dir: string,
-    private readonly tasksDir?: string,
-  ) {}
+  constructor(private readonly dir: string) {}
 
-  async create(input: CreateChannelInput): Promise<ChannelMeta> {
-    await mkdir(this.dir, { recursive: true });
+  async create(input: CreateChannelInput): Promise<Channel> {
+    await mkdir(this.dir, { recursive: true })
 
-    const id = crypto.randomUUID();
-    const meta: ChannelMeta = {
+    const id = crypto.randomUUID()
+    const channel: Channel = {
       _meta: true,
       id,
       name: input.name,
       type: input.type,
-      description: input.description,
       members: input.members,
+      dmAgent: input.dmAgent,
       createdAt: new Date().toISOString(),
-    };
+      archived: false,
+    }
 
-    await appendJsonl(this.filePath(id), meta);
-    return meta;
+    await appendJsonl(this.filePath(id), channel)
+    return channel
   }
 
-  async list(): Promise<ChannelMeta[]> {
+  async get(channelId: string): Promise<Channel | null> {
+    const lines = await readJsonl<ChannelLine>(this.filePath(channelId))
+    // 返回最后一条 _meta 行（即最新的 meta）
+    let latest: Channel | null = null
+    for (const line of lines) {
+      if ((line as Channel)._meta === true) {
+        latest = line as Channel
+      }
+    }
+    return latest
+  }
+
+  async list(): Promise<Channel[]> {
     try {
-      const entries = await readdir(this.dir);
-      const jsonlFiles = entries.filter((f) => f.endsWith(".jsonl")).sort();
-      const metas: ChannelMeta[] = [];
+      const entries = await readdir(this.dir)
+      const jsonlFiles = entries.filter((f) => f.endsWith(".jsonl")).sort()
+      const channels: Channel[] = []
 
       for (const file of jsonlFiles) {
-        const lines = await readJsonl<ChannelMeta>(join(this.dir, file));
-        if (lines.length > 0 && lines[0]._meta) {
-          metas.push(lines[0]);
+        const lines = await readJsonl<ChannelLine>(join(this.dir, file))
+        let latest: Channel | null = null
+        for (const line of lines) {
+          if ((line as Channel)._meta === true) {
+            latest = line as Channel
+          }
+        }
+        if (latest !== null) {
+          channels.push(latest)
         }
       }
 
-      metas.sort(
+      channels.sort(
         (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
-      );
-      return metas;
-    } catch (err: any) {
-      if (err.code === "ENOENT") return [];
-      throw err;
-    }
-  }
-
-  async get(channelId: string): Promise<ChannelMeta | null> {
-    const lines = await readJsonl<ChannelMeta>(this.filePath(channelId));
-    if (lines.length > 0 && lines[0]._meta) return lines[0];
-    return null;
-  }
-
-  async appendMessage(channelId: string, message: ChannelMessage): Promise<void> {
-    const fp = this.filePath(channelId);
-    const file = Bun.file(fp);
-    if (!(await file.exists())) return;
-    await appendJsonl(fp, message);
-  }
-
-  async getMainMessages(channelId: string): Promise<ChannelMessage[]> {
-    const lines = await readJsonl<any>(this.filePath(channelId));
-    return lines.filter((l: any) => !l._meta && !l.parentId);
-  }
-
-  async getThreadMessages(channelId: string, parentId: string): Promise<ChannelMessage[]> {
-    const lines = await readJsonl<any>(this.filePath(channelId));
-    return lines.filter((l: any) => !l._meta && l.parentId === parentId);
-  }
-
-  async getAllMessages(channelId: string): Promise<ChannelMessage[]> {
-    const lines = await readJsonl<any>(this.filePath(channelId));
-    return lines.filter((l: any) => !l._meta);
-  }
-
-  async incrementReplyCount(channelId: string, parentId: string): Promise<void> {
-    const fp = this.filePath(channelId);
-    await withFileLock(fp, async () => {
-      const lines = await readJsonl<any>(fp);
-      let updated = false;
-      const result = lines.map((line: any) => {
-        if (!line._meta && line.id === parentId) {
-          updated = true;
-          return { ...line, replyCount: (line.replyCount ?? 0) + 1 };
-        }
-        return line;
-      });
-      if (updated) {
-        const content = result.map((l: any) => JSON.stringify(l)).join("\n") + "\n";
-        await Bun.write(fp, content);
+      )
+      return channels
+    } catch (err: unknown) {
+      if (err instanceof Error && (err as NodeJS.ErrnoException).code === "ENOENT") {
+        return []
       }
-    });
-  }
-
-  async update(
-    id: string,
-    patch: { name?: string; description?: string; members?: string[] },
-  ): Promise<ChannelMeta | null> {
-    const fp = this.filePath(id);
-    return withFileLock(fp, async () => {
-      const lines = await readJsonl<any>(fp);
-      if (lines.length === 0 || !lines[0]._meta) return null;
-      const meta = { ...lines[0] };
-      if (patch.name !== undefined) meta.name = patch.name;
-      if (patch.description !== undefined) meta.description = patch.description;
-      if (patch.members !== undefined) meta.members = patch.members;
-      lines[0] = meta;
-      const content = lines.map((l: any) => JSON.stringify(l)).join("\n") + "\n";
-      await Bun.write(fp, content);
-      return meta as ChannelMeta;
-    });
-  }
-
-  async delete(id: string): Promise<boolean> {
-    const fp = this.filePath(id);
-    try {
-      await unlink(fp);
-      if (this.tasksDir) {
-        try {
-          await unlink(join(this.tasksDir, `${id}.jsonl`));
-        } catch {
-          // tasks file may not exist
-        }
-      }
-      return true;
-    } catch (err: any) {
-      if (err.code === "ENOENT") return false;
-      throw err;
+      throw err
     }
   }
 
-  async getThreadSummaries(channelId: string): Promise<ThreadSummary[]> {
-    const meta = await this.get(channelId);
-    if (!meta) return [];
-
-    const allMessages = await this.getAllMessages(channelId);
-    const parents = allMessages.filter(
-      (m) => !m.parentId && (m.replyCount ?? 0) > 0,
-    );
-
-    const summaries: ThreadSummary[] = [];
-    for (const parent of parents) {
-      const replies = allMessages.filter((m) => m.parentId === parent.id);
-      if (replies.length === 0) continue;
-
-      const lastReplyAt = replies.reduce((latest, r) =>
-        r.createdAt > latest ? r.createdAt : latest,
-        replies[0].createdAt,
-      );
-
-      summaries.push({
-        parentMessage: {
-          id: parent.id,
-          content: parent.content.slice(0, 100),
-          sender: parent.sender,
-          createdAt: parent.createdAt,
-        },
-        channelId,
-        channelName: meta.name,
-        replyCount: replies.length,
-        lastReplyAt,
-      });
+  async addMessage(channelId: string, input: AddMessageInput): Promise<Message> {
+    const fp = this.filePath(channelId)
+    const file = Bun.file(fp)
+    if (!(await file.exists())) {
+      throw new Error(`Channel ${channelId} not found`)
     }
 
-    return summaries;
+    const message: Message = {
+      id: crypto.randomUUID(),
+      channelId,
+      threadId: input.threadId,
+      author: input.author,
+      content: input.content,
+      messageType: input.messageType ?? "text",
+      mentions: input.mentions ?? [],
+      metadata: input.metadata,
+      createdAt: new Date().toISOString(),
+    }
+
+    await appendJsonl(fp, message)
+    return message
+  }
+
+  async getMainMessages(channelId: string, opts?: GetMainMessagesOpts): Promise<Message[]> {
+    const lines = await readJsonl<ChannelLine>(this.filePath(channelId))
+    let messages = lines
+      .filter((l): l is Message => (l as Channel)._meta !== true && !(l as Message).threadId)
+    if (opts?.before) {
+      messages = messages.filter((m) => m.createdAt < opts.before!)
+    }
+    if (opts?.limit !== undefined) {
+      messages = messages.slice(-opts.limit)
+    }
+    return messages
+  }
+
+  async getThreadMessages(channelId: string, threadId: string): Promise<Message[]> {
+    const lines = await readJsonl<ChannelLine>(this.filePath(channelId))
+    return lines.filter(
+      (l): l is Message =>
+        (l as Channel)._meta !== true && (l as Message).threadId === threadId,
+    )
+  }
+
+  async addMember(channelId: string, agentName: string): Promise<void> {
+    const current = await this.get(channelId)
+    if (!current) throw new Error(`Channel ${channelId} not found`)
+    if (current.members.includes(agentName)) return
+
+    const updated: Channel = {
+      ...current,
+      members: [...current.members, agentName],
+    }
+    await appendJsonl(this.filePath(channelId), updated)
+  }
+
+  async removeMember(channelId: string, agentName: string): Promise<void> {
+    const current = await this.get(channelId)
+    if (!current) throw new Error(`Channel ${channelId} not found`)
+
+    const updated: Channel = {
+      ...current,
+      members: current.members.filter((m) => m !== agentName),
+    }
+    await appendJsonl(this.filePath(channelId), updated)
+  }
+
+  async update(channelId: string, patch: Partial<Omit<Channel, "_meta" | "id" | "createdAt">>): Promise<Channel> {
+    const current = await this.get(channelId)
+    if (!current) throw new Error(`Channel ${channelId} not found`)
+
+    const updated: Channel = { ...current, ...patch, _meta: true, id: current.id }
+    await appendJsonl(this.filePath(channelId), updated)
+    return updated
   }
 
   private filePath(id: string): string {
-    return join(this.dir, `${id}.jsonl`);
+    return join(this.dir, `${id}.jsonl`)
   }
 }

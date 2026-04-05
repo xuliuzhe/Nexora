@@ -1,281 +1,217 @@
-import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { ChannelStore } from "./channel";
+import { describe, test, expect, beforeEach, afterEach } from "bun:test"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { ChannelStore } from "./channel"
 
-describe("ChannelStore", () => {
-  let dir: string;
-  let store: ChannelStore;
+describe("ChannelStore (v3)", () => {
+  let dir: string
+  let store: ChannelStore
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "nexora-channel-test-"));
-    store = new ChannelStore(dir);
-  });
+    dir = await mkdtemp(join(tmpdir(), "nexora-channel-v3-test-"))
+    store = new ChannelStore(dir)
+  })
 
   afterEach(async () => {
-    await rm(dir, { recursive: true, force: true });
-  });
+    await rm(dir, { recursive: true, force: true })
+  })
 
-  test("create returns a channel with id, name, type, members", async () => {
+  // -------------------------------------------------------------------------
+  // create / get / list
+  // -------------------------------------------------------------------------
+
+  test("create 返回带 id、name、type、members 的 Channel", async () => {
     const ch = await store.create({
       name: "#all",
       type: "channel",
       members: ["user", "code-assistant"],
-    });
-    expect(ch.id).toBeDefined();
-    expect(ch.name).toBe("#all");
-    expect(ch.type).toBe("channel");
-    expect(ch.members).toEqual(["user", "code-assistant"]);
-    expect(ch._meta).toBe(true);
-  });
+    })
+    expect(ch.id).toBeDefined()
+    expect(ch.name).toBe("#all")
+    expect(ch.type).toBe("channel")
+    expect(ch.members).toEqual(["user", "code-assistant"])
+    expect(ch._meta).toBe(true)
+    expect(ch.archived).toBe(false)
+  })
 
-  test("list returns all channels ordered by creation", async () => {
-    await store.create({ name: "#all", type: "channel", members: ["user"] });
-    await store.create({ name: "DM:bot", type: "dm", members: ["user", "bot"] });
-    const list = await store.list();
-    expect(list).toHaveLength(2);
-  });
+  test("create 支持 dmAgent 字段", async () => {
+    const ch = await store.create({
+      name: "DM:bot",
+      type: "dm",
+      members: ["user", "bot"],
+      dmAgent: "bot",
+    })
+    expect(ch.dmAgent).toBe("bot")
+  })
 
-  test("list returns empty array when no channels exist", async () => {
-    const list = await store.list();
-    expect(list).toEqual([]);
-  });
+  test("list 返回按创建时间排序的所有 Channel", async () => {
+    await store.create({ name: "#all", type: "channel", members: ["user"] })
+    await store.create({ name: "DM:bot", type: "dm", members: ["user", "bot"] })
+    const list = await store.list()
+    expect(list).toHaveLength(2)
+    expect(list[0].name).toBe("#all")
+  })
 
-  test("get returns the channel meta", async () => {
-    const ch = await store.create({ name: "#dev", type: "channel", members: ["user"] });
-    const got = await store.get(ch.id);
-    expect(got).not.toBeNull();
-    expect(got!.name).toBe("#dev");
-  });
+  test("list 在无 Channel 时返回空数组", async () => {
+    const list = await store.list()
+    expect(list).toEqual([])
+  })
 
-  test("get returns null for non-existent channel", async () => {
-    const got = await store.get("non-existent");
-    expect(got).toBeNull();
-  });
+  test("get 返回最新的 meta", async () => {
+    const ch = await store.create({ name: "#dev", type: "channel", members: ["user"] })
+    const got = await store.get(ch.id)
+    expect(got).not.toBeNull()
+    expect(got!.name).toBe("#dev")
+  })
 
-  test("appendMessage and getMainMessages work", async () => {
-    const ch = await store.create({ name: "#test", type: "channel", members: ["user"] });
-    await store.appendMessage(ch.id, {
-      id: "msg-1",
-      channelId: ch.id,
-      sender: { type: "user", name: "user" },
+  test("get 对不存在的 channel 返回 null", async () => {
+    const got = await store.get("non-existent")
+    expect(got).toBeNull()
+  })
+
+  // -------------------------------------------------------------------------
+  // addMessage / getMainMessages / getThreadMessages
+  // -------------------------------------------------------------------------
+
+  test("addMessage 返回带 id 和 createdAt 的 Message", async () => {
+    const ch = await store.create({ name: "#test", type: "channel", members: ["user"] })
+    const msg = await store.addMessage(ch.id, {
+      author: { type: "user", name: "alice" },
       content: "Hello",
-      mentions: [],
-      role: "user",
-      createdAt: new Date().toISOString(),
-    });
-    await store.appendMessage(ch.id, {
-      id: "msg-2",
-      channelId: ch.id,
-      sender: { type: "agent", name: "bot" },
-      content: "Hi!",
-      mentions: [],
-      role: "assistant",
-      createdAt: new Date().toISOString(),
-    });
-    const msgs = await store.getMainMessages(ch.id);
-    expect(msgs).toHaveLength(2);
-    expect(msgs[0].content).toBe("Hello");
-    expect(msgs[1].content).toBe("Hi!");
-  });
+    })
+    expect(msg.id).toBeDefined()
+    expect(msg.channelId).toBe(ch.id)
+    expect(msg.content).toBe("Hello")
+    expect(msg.messageType).toBe("text")
+    expect(msg.createdAt).toBeDefined()
+  })
 
-  test("incrementReplyCount updates the reply count", async () => {
-    const ch = await store.create({ name: "#test", type: "channel", members: ["user"] });
-    await store.appendMessage(ch.id, {
-      id: "msg-1",
-      channelId: ch.id,
-      sender: { type: "user", name: "user" },
-      content: "Parent",
-      mentions: [],
-      role: "user",
-      createdAt: new Date().toISOString(),
-    });
-    await store.incrementReplyCount(ch.id, "msg-1");
-    await store.incrementReplyCount(ch.id, "msg-1");
-    const msgs = await store.getMainMessages(ch.id);
-    expect(msgs[0].replyCount).toBe(2);
-  });
-
-  test("getThreadMessages returns only thread replies", async () => {
-    const ch = await store.create({ name: "#test", type: "channel", members: ["user"] });
-    await store.appendMessage(ch.id, {
-      id: "msg-1",
-      channelId: ch.id,
-      sender: { type: "user", name: "user" },
-      content: "Parent",
-      mentions: [],
-      role: "user",
-      createdAt: new Date().toISOString(),
-    });
-    await store.appendMessage(ch.id, {
-      id: "msg-2",
-      channelId: ch.id,
-      parentId: "msg-1",
-      sender: { type: "agent", name: "bot" },
-      content: "Reply",
-      mentions: [],
-      role: "assistant",
-      createdAt: new Date().toISOString(),
-    });
-    const threads = await store.getThreadMessages(ch.id, "msg-1");
-    expect(threads).toHaveLength(1);
-    expect(threads[0].content).toBe("Reply");
-
-    const main = await store.getMainMessages(ch.id);
-    expect(main).toHaveLength(1);
-    expect(main[0].content).toBe("Parent");
-  });
-
-  test("update modifies channel name and members", async () => {
-    const ch = await store.create({ name: "#old", type: "channel", members: ["user"] });
-    const updated = await store.update(ch.id, { name: "#new", members: ["user", "bot"] });
-    expect(updated).not.toBeNull();
-    expect(updated!.name).toBe("#new");
-    expect(updated!.members).toEqual(["user", "bot"]);
-    const got = await store.get(ch.id);
-    expect(got!.name).toBe("#new");
-  });
-
-  test("update returns null for non-existent channel", async () => {
-    const result = await store.update("non-existent", { name: "#x" });
-    expect(result).toBeNull();
-  });
-
-  test("delete removes a channel", async () => {
-    const ch = await store.create({ name: "#doomed", type: "channel", members: ["user"] });
-    const deleted = await store.delete(ch.id);
-    expect(deleted).toBe(true);
-    const got = await store.get(ch.id);
-    expect(got).toBeNull();
-    const list = await store.list();
-    expect(list).toHaveLength(0);
-  });
-
-  test("delete returns false for non-existent channel", async () => {
-    const deleted = await store.delete("non-existent");
-    expect(deleted).toBe(false);
-  });
-
-  test("appendMessage silently skips non-existent channel", async () => {
-    await store.appendMessage("non-existent-id", {
-      id: "msg-1",
-      channelId: "non-existent-id",
-      sender: { type: "user", name: "user" },
-      content: "Ghost message",
-      mentions: [],
-      role: "user",
-      createdAt: new Date().toISOString(),
-    });
-    const got = await store.get("non-existent-id");
-    expect(got).toBeNull();
-  });
-
-  describe("getThreadSummaries", () => {
-    test("returns empty array when no threads exist", async () => {
-      const ch = await store.create({ name: "#test", type: "channel", members: ["user"] });
-      const summaries = await store.getThreadSummaries(ch.id);
-      expect(summaries).toEqual([]);
-    });
-
-    test("returns empty array for non-existent channel", async () => {
-      const summaries = await store.getThreadSummaries("non-existent");
-      expect(summaries).toEqual([]);
-    });
-
-    test("returns summaries for messages with replies", async () => {
-      const ch = await store.create({ name: "#dev", type: "channel", members: ["user"] });
-
-      await store.appendMessage(ch.id, {
-        id: "parent-1",
-        channelId: ch.id,
-        sender: { type: "user", name: "alice" },
-        content: "What's the status?",
-        mentions: [],
-        role: "user",
-        createdAt: "2024-01-01T10:00:00.000Z",
-        replyCount: 2,
-      });
-
-      await store.appendMessage(ch.id, {
-        id: "reply-1",
-        channelId: ch.id,
-        parentId: "parent-1",
-        sender: { type: "agent", name: "bot" },
-        content: "All good!",
-        mentions: [],
-        role: "assistant",
-        createdAt: "2024-01-01T10:05:00.000Z",
-      });
-
-      await store.appendMessage(ch.id, {
-        id: "reply-2",
-        channelId: ch.id,
-        parentId: "parent-1",
-        sender: { type: "user", name: "alice" },
-        content: "Thanks",
-        mentions: [],
-        role: "user",
-        createdAt: "2024-01-01T10:10:00.000Z",
-      });
-
-      const summaries = await store.getThreadSummaries(ch.id);
-      expect(summaries).toHaveLength(1);
-      expect(summaries[0].channelId).toBe(ch.id);
-      expect(summaries[0].channelName).toBe("#dev");
-      expect(summaries[0].replyCount).toBe(2);
-      expect(summaries[0].lastReplyAt).toBe("2024-01-01T10:10:00.000Z");
-      expect(summaries[0].parentMessage.content).toBe("What's the status?");
-      expect(summaries[0].parentMessage.sender).toEqual({ type: "user", name: "alice" });
-    });
-
-    test("truncates parent message content to 100 chars", async () => {
-      const ch = await store.create({ name: "#test", type: "channel", members: ["user"] });
-      const longContent = "A".repeat(150);
-
-      await store.appendMessage(ch.id, {
-        id: "parent-long",
-        channelId: ch.id,
-        sender: { type: "user", name: "alice" },
-        content: longContent,
-        mentions: [],
-        role: "user",
-        createdAt: "2024-01-01T10:00:00.000Z",
-        replyCount: 1,
-      });
-
-      await store.appendMessage(ch.id, {
-        id: "reply-1",
-        channelId: ch.id,
-        parentId: "parent-long",
-        sender: { type: "agent", name: "bot" },
-        content: "OK",
-        mentions: [],
-        role: "assistant",
-        createdAt: "2024-01-01T10:05:00.000Z",
-      });
-
-      const summaries = await store.getThreadSummaries(ch.id);
-      expect(summaries[0].parentMessage.content).toHaveLength(100);
-    });
-
-    test("skips parent messages with no actual replies", async () => {
-      const ch = await store.create({ name: "#test", type: "channel", members: ["user"] });
-
-      // replyCount=1 but no actual reply messages stored
-      await store.appendMessage(ch.id, {
-        id: "parent-orphan",
-        channelId: ch.id,
-        sender: { type: "user", name: "alice" },
+  test("addMessage 对不存在的 channel 抛出错误", async () => {
+    await expect(
+      store.addMessage("nonexistent", {
+        author: { type: "user", name: "alice" },
         content: "Hello",
-        mentions: [],
-        role: "user",
-        createdAt: "2024-01-01T10:00:00.000Z",
-        replyCount: 1,
-      });
+      }),
+    ).rejects.toThrow()
+  })
 
-      const summaries = await store.getThreadSummaries(ch.id);
-      expect(summaries).toHaveLength(0);
-    });
-  });
-});
+  test("getMainMessages 返回无 threadId 的消息", async () => {
+    const ch = await store.create({ name: "#test", type: "channel", members: ["user"] })
+    await store.addMessage(ch.id, {
+      author: { type: "user", name: "alice" },
+      content: "主消息",
+    })
+    await store.addMessage(ch.id, {
+      author: { type: "agent", name: "bot" },
+      content: "回复",
+      threadId: "some-thread-id",
+    })
+    const main = await store.getMainMessages(ch.id)
+    expect(main).toHaveLength(1)
+    expect(main[0].content).toBe("主消息")
+  })
+
+  test("getMainMessages 支持 limit 选项", async () => {
+    const ch = await store.create({ name: "#test", type: "channel", members: ["user"] })
+    for (let i = 0; i < 5; i++) {
+      await store.addMessage(ch.id, {
+        author: { type: "user", name: "alice" },
+        content: `消息 ${i}`,
+      })
+    }
+    const main = await store.getMainMessages(ch.id, { limit: 3 })
+    expect(main).toHaveLength(3)
+  })
+
+  test("getThreadMessages 只返回对应 threadId 的消息", async () => {
+    const ch = await store.create({ name: "#test", type: "channel", members: ["user"] })
+    const parent = await store.addMessage(ch.id, {
+      author: { type: "user", name: "alice" },
+      content: "父消息",
+    })
+    await store.addMessage(ch.id, {
+      author: { type: "agent", name: "bot" },
+      content: "线程回复 1",
+      threadId: parent.id,
+    })
+    await store.addMessage(ch.id, {
+      author: { type: "user", name: "alice" },
+      content: "线程回复 2",
+      threadId: parent.id,
+    })
+    // 另一个线程
+    await store.addMessage(ch.id, {
+      author: { type: "user", name: "alice" },
+      content: "其他线程",
+      threadId: "other-thread",
+    })
+
+    const thread = await store.getThreadMessages(ch.id, parent.id)
+    expect(thread).toHaveLength(2)
+    expect(thread.every((m) => m.threadId === parent.id)).toBe(true)
+  })
+
+  // -------------------------------------------------------------------------
+  // addMember / removeMember
+  // -------------------------------------------------------------------------
+
+  test("addMember 追加成员并更新 meta", async () => {
+    const ch = await store.create({ name: "#test", type: "channel", members: ["user"] })
+    await store.addMember(ch.id, "bot")
+    const got = await store.get(ch.id)
+    expect(got!.members).toContain("bot")
+    expect(got!.members).toContain("user")
+  })
+
+  test("addMember 对已存在的成员是幂等的", async () => {
+    const ch = await store.create({ name: "#test", type: "channel", members: ["user", "bot"] })
+    await store.addMember(ch.id, "bot")
+    const got = await store.get(ch.id)
+    expect(got!.members.filter((m) => m === "bot")).toHaveLength(1)
+  })
+
+  test("removeMember 移除成员", async () => {
+    const ch = await store.create({
+      name: "#test",
+      type: "channel",
+      members: ["user", "bot"],
+    })
+    await store.removeMember(ch.id, "bot")
+    const got = await store.get(ch.id)
+    expect(got!.members).not.toContain("bot")
+    expect(got!.members).toContain("user")
+  })
+
+  // -------------------------------------------------------------------------
+  // update
+  // -------------------------------------------------------------------------
+
+  test("update 修改 channel 字段并追加新 meta 行", async () => {
+    const ch = await store.create({ name: "#old", type: "channel", members: ["user"] })
+    const updated = await store.update(ch.id, { name: "#new", archived: true })
+    expect(updated.name).toBe("#new")
+    expect(updated.archived).toBe(true)
+
+    // get 应返回最新 meta
+    const got = await store.get(ch.id)
+    expect(got!.name).toBe("#new")
+    expect(got!.archived).toBe(true)
+  })
+
+  test("update 对不存在的 channel 抛出错误", async () => {
+    await expect(store.update("nonexistent", { name: "#x" })).rejects.toThrow()
+  })
+
+  // -------------------------------------------------------------------------
+  // JSONL 追加更新，get 返回最新 meta
+  // -------------------------------------------------------------------------
+
+  test("多次 update 后 get 返回最新 meta", async () => {
+    const ch = await store.create({ name: "#v1", type: "channel", members: ["user"] })
+    await store.update(ch.id, { name: "#v2" })
+    await store.update(ch.id, { name: "#v3" })
+    const got = await store.get(ch.id)
+    expect(got!.name).toBe("#v3")
+  })
+})
