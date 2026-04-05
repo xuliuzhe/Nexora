@@ -1,3 +1,5 @@
+import { MarkdownContent } from "./MarkdownContent";
+
 interface Props {
   author: string;
   content: string;
@@ -16,7 +18,7 @@ export function SummaryMessage({ author, content, onOpenThread }: Props) {
           </span>
           <span className="text-sm font-bold">{author}</span>
         </div>
-        <p className="text-sm mt-1 whitespace-pre-wrap">{content}</p>
+        <MarkdownContent content={content} />
       </div>
       <button
         onClick={onOpenThread}

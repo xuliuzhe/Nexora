@@ -1,4 +1,4 @@
-import { mkdir } from "node:fs/promises"
+import { mkdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import type { Task, TaskStatus } from "@nexora/shared"
 import { appendJsonl, readJsonl } from "./jsonl"
@@ -117,7 +117,7 @@ export class TaskStore {
     const allLines = await readJsonl<Task>(this.filePath(channelId))
     const filtered = allLines.filter((t) => t.id !== taskId)
     const content = filtered.map((l) => JSON.stringify(l)).join("\n") + (filtered.length > 0 ? "\n" : "")
-    await Bun.write(this.filePath(channelId), content)
+    await writeFile(this.filePath(channelId), content, "utf-8")
   }
 
   /** 同一 id 取最后一条（last wins）。 */

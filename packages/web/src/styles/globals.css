@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "highlight.js/styles/github-dark.min.css";
 
 @theme {
   /* === Primary === */
@@ -158,4 +159,23 @@ body {
 /* === Headline Font Utility === */
 .font-headline {
   font-family: var(--font-headline);
+}
+
+/* === Markdown Content === */
+.markdown-content > *:first-child {
+  margin-top: 0;
+}
+
+.markdown-content > *:last-child {
+  margin-bottom: 0;
+}
+
+/* Highlight.js overrides for Neo-Brutalism */
+.markdown-content pre code.hljs {
+  background: transparent;
+  padding: 0;
+}
+
+.markdown-content pre {
+  position: relative;
 }

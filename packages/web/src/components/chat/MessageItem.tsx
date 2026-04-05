@@ -1,4 +1,5 @@
 import { HandoffMessage } from "./HandoffMessage";
+import { MarkdownContent } from "./MarkdownContent";
 import { SummaryMessage } from "./SummaryMessage";
 
 export interface MessageData {
@@ -99,7 +100,7 @@ export function MessageItem({ message, onOpenThread }: MessageItemProps) {
               {message.time}
             </span>
           </div>
-          <p className="text-sm mt-1 whitespace-pre-wrap">{message.content}</p>
+          <MarkdownContent content={message.content} />
         </div>
       </div>
 

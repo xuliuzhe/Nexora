@@ -1,4 +1,5 @@
 import { readdir, mkdir } from "node:fs/promises"
+import { existsSync } from "node:fs"
 import { join } from "node:path"
 import type { Channel, Message, MessageAuthor, MessageType } from "@nexora/shared"
 import { appendJsonl, readJsonl } from "./jsonl"
@@ -100,8 +101,7 @@ export class ChannelStore {
 
   async addMessage(channelId: string, input: AddMessageInput): Promise<Message> {
     const fp = this.filePath(channelId)
-    const file = Bun.file(fp)
-    if (!(await file.exists())) {
+    if (!existsSync(fp)) {
       throw new Error(`Channel ${channelId} not found`)
     }
 
