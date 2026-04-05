@@ -1,6 +1,6 @@
 # Nexora v3 — Slack 风格多 Agent 协作平台设计
 
-> 状态：Draft
+> 状态：Approved
 > 日期：2026-04-05
 > 作者：用户 + Claude
 
@@ -133,16 +133,31 @@ interface Message {
   }
   content: string
   messageType: "text" | "handoff" | "summary" | "system"
+  mentions: string[]      // @mention 的 agent names，Dispatcher 解析用
   metadata?: {
     handoffTo?: string
     handoffFrom?: string
     handoffReason?: string
     taskId?: string
     toolCalls?: ToolCallRecord[]
+    previousStatus?: string   // blocked 恢复用
   }
   createdAt: string
 }
 ```
+
+**与 LLM API 的 role 映射**：
+
+Message 的 `author.type` 和 LLM API 的 `role` 是不同层面的概念。存储用 `author`，调 LLM 时转换：
+
+| author.type | LLM role | 说明 |
+|-------------|----------|------|
+| user | user | 用户消息 |
+| agent（自己） | assistant | 当前 agent 之前的回复 |
+| agent（其他） | user | 其他 agent 的交接内容，作为 user 消息传入 |
+| system | system | 仅用于 system prompt，不存入 messages |
+
+**DM 模式下**，`messageType` 只允许 `text`。`handoff`/`summary`/`system` 仅出现在 `type: "channel"` 的 Channel 中。
 
 消息类型说明：
 
@@ -166,7 +181,8 @@ interface Task {
         | "done" | "blocked" | "escalated"
   assignee?: string           // 当前执行的 agent
   verifier?: string           // 验证的 agent
-  parentTaskId?: string       // 支持子任务
+  parentTaskId?: string       // 子任务分组（非执行依赖）
+  previousStatus?: string     // blocked 恢复用
   verifyCount: number         // 已验证次数
   maxVerifyAttempts: number   // 上限，默认 3
   evidence: string[]          // 验证证据（命令输出等）
@@ -175,22 +191,58 @@ interface Task {
 }
 ```
 
+`parentTaskId` 语义：**逻辑分组**，不是执行依赖。父 Task 不参与状态机，仅用于 UI 分组展示。父 Task 可手动标记 done，不要求子 Task 全部完成。
+
 #### Task 状态机
 
 ```
-todo → executing → verifying ─┬→ done
-                               │
-                               └→ fixing → verifying（循环）
-
-特殊状态：
-  任何状态 → blocked（等用户输入）
-  verifying 达到 maxVerifyAttempts → escalated（上报用户）
+todo ──────→ executing ──→ verifying ──┬→ done
+  ↑              │             │        │
+  │              ↓             ↓        │
+  │          blocked(e)    blocked(v)   │
+  │              │             │        │
+  │              ↓             ↓        │
+  │          executing     verifying    │
+  │                            │        │
+  │                            ↓        │
+  │                         fixing ─→ verifying（循环）
+  │                            │
+  │                            ↓
+  │                        blocked(f)
+  │                            │
+  │                            ↓
+  │                         fixing
+  │
+  └─────── escalated ←── verifying（达到 maxVerifyAttempts）
 ```
+
+状态转换的触发条件和执行者：
+
+| 转换 | 触发条件 | 执行者 |
+|------|----------|--------|
+| todo → executing | 新 Task 创建后，系统触发 handoff 判断（便宜模型根据 channel 成员选择 assignee） | 系统 |
+| executing → verifying | Agent 完成工作，自判断交给谁验证 | 当前 agent |
+| executing → blocked | Agent 需要用户输入或外部信息 | 当前 agent |
+| blocked → 恢复到之前状态 | 用户在主时间线或 Thread 回复，系统检测到 blocked task 并恢复 | 系统（用户回复触发） |
+| verifying → done | Verifier 确认所有 acceptanceCriteria 通过 | verifier agent |
+| verifying → fixing | Verifier 发现失败项，verifyCount < max | verifier agent |
+| verifying → escalated | verifyCount >= maxVerifyAttempts | 系统 |
+| fixing → verifying | 执行者修复完成，重新提交验证 | assignee agent |
+| escalated → todo | 用户手动干预（重新分配/修改验收标准/取消） | 用户 |
+
+`blocked` 恢复规则：系统记录进入 blocked 前的状态（`previousStatus` 字段），用户回复后自动恢复。
+
+`escalated` 处理：用户可以选择：
+1. 修改 acceptanceCriteria 降低标准 → 重置 verifyCount → status: todo
+2. 手动分配给其他 agent → 重置 verifyCount → status: todo
+3. 手动标记 done（跳过验证）
+4. 删除 Task
 
 ### 2.5 ToolCallRecord
 
 ```typescript
 interface ToolCallRecord {
+  id: string            // LLM 返回的 tool_use id
   toolName: string
   input: unknown
   output: string
@@ -201,9 +253,30 @@ interface ToolCallRecord {
 
 ## 3. Agent 执行模型
 
-### 3.1 直调 LLM API
+### 3.1 AgentRunner（替代 QueryEngine）
 
-去掉自建 QueryEngine 的工具循环，改为直接调用 LLM API（Claude/OpenAI）的原生 tool_use 能力。
+去掉 v2 的 QueryEngine，新建一个更简单的 **AgentRunner**，负责 LLM API 调用 + tool_use 循环。
+
+> **说明**：LLM API（Claude/OpenAI）返回 tool_use 意图后，调用方必须执行工具、把结果喂回去、再次调 API。AgentRunner 就是做这件事的最小循环，比 QueryEngine 轻量（不管 agent 选择、记忆加载、自动升级等）。
+
+```typescript
+interface AgentRunnerConfig {
+  model: string                // 具体模型 ID
+  tools: ToolDefinition[]      // 可用工具列表
+  maxRounds: number            // 工具循环上限，默认 20
+  onToolCall?: (call: ToolCall) => void    // 流式回调
+  onToolResult?: (result: ToolResult) => void
+}
+
+interface AgentRunResult {
+  content: string
+  messages: Message[]          // 完整对话历史
+  toolCalls: ToolCallRecord[]  // 所有工具调用记录
+  usage: { inputTokens: number; outputTokens: number }
+}
+```
+
+执行流程：
 
 ```
 Agent 被触发
@@ -217,25 +290,33 @@ Agent 被触发
   5. 交接摘要（如果是 handoff）
     │
     ▼
-调用 LLM API:
-  model: agent.model 对应的具体模型
-  messages: [system, ...context, user_input]
-  tools: 可用工具列表（Bash, FileRead, FileWrite 等）
+AgentRunner 循环（最多 maxRounds 轮）:
+  1. 调用 LLM API（messages + tools）
+  2. 如果响应包含 tool_use → 执行工具 → 结果追加到 messages → 回到 1
+  3. 如果响应是纯文本（无 tool_use）→ 循环结束
+  4. 如果达到 maxRounds → 强制结束，返回已有内容
     │
     ▼
-返回结果:
-  - content: agent 的回复
-  - toolCalls: 工具调用记录
-  - usage: token 消耗
+返回 AgentRunResult
 ```
 
-Nexora 不管理工具循环，LLM API 自己处理多轮 tool_use。Nexora 只负责：
-- 组装 system prompt
-- 调 API
-- 记录结果到 Thread
-- 在主时间线发 summary
+与 v2 QueryEngine 的区别：
+- 不负责 agent 选择（由 Dispatcher/handoff 处理）
+- 不负责记忆加载（由调用方组装 system prompt）
+- 不负责自动升级（v3 不需要此机制）
+- 更少的职责 = 更简单的代码
 
-### 3.2 上下文注入
+### 3.2 工具权限
+
+所有 agent 共享相同的工具集（Bash、FileRead、FileWrite、Grep、Glob、FileEdit、WebFetch）。不按 agent 隔离工具权限。
+
+理由：这是个人工作站，单用户场景，agent 都是用户自己创建的。安全隔离的投入产出比不合理。
+
+如果未来需要工具隔离，可以在 agent.yaml 加可选的 `tools` 字段来限制。
+
+### 3.3 上下文注入
+
+### 3.4 上下文注入
 
 每个 agent 的上下文独立且精简：
 
@@ -253,7 +334,7 @@ Nexora 不管理工具循环，LLM API 自己处理多轮 tool_use。Nexora 只�
 - 主时间线的全部对话
 - 其他 Task 的执行细节
 
-### 3.3 模型路由
+### 3.5 模型路由
 
 ```
 agent.yaml model: cheap    → 配置的便宜模型
@@ -293,6 +374,16 @@ Channel 成员及当前状态：
 回答 JSON: { "target": "agent name", "reason": "..." }
 ```
 
+### 4.3 Fallback 和错误处理
+
+| 场景 | 处理 |
+|------|------|
+| Channel 无成员 | 不触发 Dispatcher，提示用户先邀请 agent |
+| 便宜模型返回格式错误 | 重试一次，仍失败则提示用户 @mention 指定 |
+| 便宜模型返回不存在的 agent | 从 Channel members 中选第一个空闲的 |
+| 所有 agent 都在忙（executing） | 消息排队，agent 完成当前任务后处理队列 |
+| @mention 的 agent 不在 Channel | 提示用户该 agent 未加入，建议 /invite |
+
 ## 5. Agent 间流转
 
 ### 5.1 自判断机制
@@ -321,7 +412,15 @@ JSON: { "action": "handoff|self|user", "target": "...", "reason": "...", "summar
 | `self` | 当前 agent 继续在同一 Thread 工作 | 没有合适的人选但自己能做 |
 | `user` | 发系统消息暂停，等用户回复 | 需要决策或缺信息 |
 
-### 5.3 交接摘要
+### 5.3 Handoff 循环保护
+
+每个 Channel 维护一个 handoff 历史栈。保护规则：
+
+- **最大深度**：连续 handoff 不超过 5 次。达到上限后强制 action: user。
+- **循环检测**：如果 handoff 目标在最近 3 次 handoff 历史中出现过，拒绝该 handoff，改为 action: user 并提示"检测到循环交接"。
+- **历史重置**：用户发言或 Task 状态变更时重置 handoff 历史栈。
+
+### 5.4 交接摘要
 
 handoff 时，不传完整的 Thread 历史，只传一段**交接摘要**：
 
@@ -422,10 +521,11 @@ JSON: { "learnings": ["...", "..."] }
 
 #### 记忆维护
 
-MEMORY.md 接近 200 行时，便宜模型做一次压缩：
-- 合并重复条目
-- 删除过时内容
-- 拆细节到专题文件（如 `memory/typescript.md`）
+MEMORY.md 超过 180 行时触发压缩：
+- 使用文件锁保护写入（复用 storage/lock.ts 的 withFileLock）
+- 压缩过程：读取 → 便宜模型合并去重 → 原子重写
+- 拆分细节到专题文件（如 `memory/typescript.md`）
+- 压缩期间新写入排队等待锁释放
 
 ### 7.2 工作流沉淀（用户确认）
 
@@ -450,9 +550,10 @@ Channel 所有 Task 完成后，系统分析协作过程，判断是否可沉淀
 
 ```
 1. Agent 认领 Task 或收到 handoff
-2. Agent 开始工作，系统在主时间线创建一条 summary 占位消息
+2. 系统在主时间线创建一条 summary 消息，初始 content 为 "⏳ {agent} 正在处理..."
 3. Agent 的所有工作输出（推理、工具调用）写入该 summary 的 Thread
-4. Agent 完成后更新主时间线 summary（"✅ T1 完成" 或 "❌ T2 验证失败"）
+4. Agent 完成后追加一条新的 summary 消息到主时间线（"✅ T1 完成"）
+   注：不更新旧消息（JSONL append-only），而是追加新 summary
 5. 用户可在 Thread 里与 agent 交互，不影响主时间线
 ```
 
@@ -541,11 +642,15 @@ DELETE /api/channels/:id/members/:name  移除 agent
 ### 12.2 Message
 
 ```
-GET    /api/channels/:id/messages       主时间线消息（分页）
+GET    /api/channels/:id/messages       主时间线消息
+         ?before={messageId}            cursor 分页：返回此 ID 之前的消息
+         &limit={n}                     每页条数，默认 50
 POST   /api/channels/:id/messages       发送消息（触发 Dispatcher）
-GET    /api/channels/:id/threads/:msgId Thread 内消息
+GET    /api/channels/:id/threads/:msgId Thread 内消息（同样支持 before/limit）
 POST   /api/channels/:id/threads/:msgId Thread 内回复
 ```
+
+分页策略：JSONL 是 append-only，分页通过读取全量后按 ID 切片实现。消息量大时考虑加索引文件优化（不在 v3 范围内）。
 
 ### 12.3 Task
 
@@ -579,14 +684,18 @@ POST   /api/workflows                   保存工作流
 
 ### 12.6 WebSocket
 
-保持 `/ws` 端点，消息类型：
+保持 `/ws` 端点。使用 discriminated union 定义消息类型：
 
+```typescript
+type WSMessage =
+  | { type: "channel_message"; channelId: string; message: Message }
+  | { type: "task_update"; channelId: string; task: Task }
+  | { type: "agent_status"; agentName: string; status: "idle" | "busy" }
+  | { type: "handoff"; channelId: string; from: string; to: string; reason: string }
+  | { type: "error"; channelId?: string; error: string }
 ```
-channel_message   新消息（主时间线或 Thread）
-task_update       Task 状态变更
-agent_status      Agent 在线/忙碌/空闲
-handoff           Agent 间交接事件
-```
+
+客户端通过 `subscribe(channelIds)` 告诉服务端订阅哪些 Channel 的事件。
 
 ## 13. 前端
 
@@ -642,6 +751,7 @@ handoff           Agent 间交接事件
 | Bootstrap | **重写**，适配新架构 |
 | 成本追踪 | **保留** |
 | 工具系统 (buildTool) | **保留**，作为 LLM tool_use 的工具定义 |
+| 成本追踪 | **保留**，每次 AgentRunner 调用完成后记录一条 CostEntry（含 agentName + channelId） |
 
 ## 15. 不在 v3 范围内
 
