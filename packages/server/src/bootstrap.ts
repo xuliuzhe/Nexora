@@ -136,7 +136,8 @@ export async function bootstrap(): Promise<BootstrapResult> {
   );
 
   // 3. Find agents directory
-  const agentsDir = getAgentsDir() || findDir("agents");
+  const rawAgentsDir = getAgentsDir();
+  const agentsDir = existsSync(rawAgentsDir) ? rawAgentsDir : findDir("agents");
 
   // 4. Load all agents
   const agents = await loadAllAgents(agentsDir);
