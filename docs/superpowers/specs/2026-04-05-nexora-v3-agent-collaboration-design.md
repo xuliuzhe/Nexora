@@ -8,34 +8,31 @@
 
 ### 1.1 背景
 
-Nexora v2 是一个个人 AI 工作站，有自建的 QueryEngine 工具循环、WorkflowExecutor、三级记忆、Slack 风格 UI。但存在"什么都做但什么都半成品"的问题。
+Nexora v2 是一个个人 AI 工作站，有自建的 QueryEngine 工具循环、WorkflowExecutor、三级记忆、Slack 风格 UI。但存在"什么都做但什么都半成品"的问题——自建 LLM 引擎的投入产出比太低。
 
-参考 oh-my-claudecode (OMC) 的多 Agent 编排思路，v3 重新定位为 **Slack 风格的多 Agent 协作平台**：
-
-- 每个问题一个 Channel，多 Agent 协同解决
-- Agent 像同事一样可见、可交互、可监督
-- 验收标准驱动的任务循环，坚持完成不半途而废
-- 自动沉淀记忆和工作流，省 token
+参考 oh-my-claudecode (OMC) 的思路，v3 做一个关键转变：**不再自建 LLM 执行引擎，直接用 Claude Code SDK 作为运行时**。Nexora 专注做编排层。
 
 ### 1.2 核心理念
 
 | 理念 | 说明 |
 |------|------|
+| **不造轮子** | 用 Claude Code SDK 做 LLM 执行，Nexora 只做编排 |
 | **Agent 是同事** | 不是隐藏的后台进程，是 Channel 里可见的参与者 |
 | **Thread 隔离上下文** | 每个 agent 在自己的 Thread 里工作，互不污染 |
 | **验收驱动** | 每个 Task 有明确验收标准，verify/fix 循环直到真正完成 |
 | **自判断流转** | Agent 完成后自己决定交给谁，缺人不会卡死 |
-| **能力沉淀** | 记忆自动积累，工作流确认后保存，下次复用省 token |
+| **能力沉淀** | 记忆自动积累，下次复用省 token |
 
 ### 1.3 关键决策
 
 | 决策 | 选择 | 原因 |
 |------|------|------|
-| LLM 执行引擎 | 去掉 QueryEngine，直调 LLM API | 减少维护负担，LLM 原生 tool_use 已足够 |
+| LLM 执行引擎 | Claude Code SDK (`@anthropic-ai/claude-agent-sdk`) | 不造轮子，工具/循环/流式全部现成 |
 | Agent 存储 | 目录化（agents/name/） | agent.yaml + AGENT.md + memory/ 放在一起 |
 | 协作方式 | 手动邀请 agent 到 Channel | 用户控制谁参与 |
 | 流转模式 | Agent 自判断下一步 | 便宜模型一次调用，灵活不卡死 |
 | 迁移策略 | 全新设计，不兼容旧数据 | 更干净的数据模型 |
+| 工作流沉淀 | 推迟到 v3.1 | v3 专注记忆沉淀，先跑通核心流程 |
 
 ## 2. 数据模型
 
@@ -68,7 +65,7 @@ skills:
   - coding
   - debugging
   - testing
-model: expensive    # cheap | expensive
+model: expensive    # cheap | standard | expensive
 ```
 
 字段说明：
@@ -77,8 +74,11 @@ model: expensive    # cheap | expensive
 - `description`：角色描述，其他 agent 通过此判断协作对象
 - `skills`：能力标签，辅助流转判断
 - `model`：该 agent 执行任务时使用的模型档次
+  - `cheap`：简单查询、路由判断（如 claude-haiku）
+  - `standard`：一般编码任务（如 claude-sonnet）
+  - `expensive`：复杂推理、架构设计（如 claude-opus）
 
-不再需要 `tools`、`maxToolRounds`、`memoryScope` — 直调 LLM API 后这些由 API 自身管理。
+v2 的 `tools`、`maxToolRounds`、`memoryScope`、`systemPrompt`、`autoUpgrade` 全部不再需要——执行由 Claude Code SDK 处理，指令通过 AGENT.md 注入。
 
 #### AGENT.md
 
@@ -140,22 +140,14 @@ interface Message {
     handoffReason?: string
     taskId?: string
     toolCalls?: ToolCallRecord[]
-    previousStatus?: string   // blocked 恢复用
   }
   createdAt: string
 }
 ```
 
-**与 LLM API 的 role 映射**：
+**与 Claude Code SDK 的关系**：
 
-Message 的 `author.type` 和 LLM API 的 `role` 是不同层面的概念。存储用 `author`，调 LLM 时转换：
-
-| author.type | LLM role | 说明 |
-|-------------|----------|------|
-| user | user | 用户消息 |
-| agent（自己） | assistant | 当前 agent 之前的回复 |
-| agent（其他） | user | 其他 agent 的交接内容，作为 user 消息传入 |
-| system | system | 仅用于 system prompt，不存入 messages |
+Message 是 Nexora 的存储格式，和 Claude Code SDK 内部的消息格式无关。SDK 的 `query()` 接收 prompt 字符串，Nexora 负责把 AGENT.md + memory + 交接摘要组装成 system prompt 传入。SDK 返回的流式消息由 Nexora 转换为 Message 写入 Thread。
 
 **DM 模式下**，`messageType` 只允许 `text`。`handoff`/`summary`/`system` 仅出现在 `type: "channel"` 的 Channel 中。
 
@@ -182,6 +174,7 @@ interface Task {
   assignee?: string           // 当前执行的 agent
   verifier?: string           // 验证的 agent
   parentTaskId?: string       // 子任务分组（非执行依赖）
+  dependsOn: string[]         // 依赖的 Task ID，这些 Task 必须 done 后才能开始
   previousStatus?: string     // blocked 恢复用
   verifyCount: number         // 已验证次数
   maxVerifyAttempts: number   // 上限，默认 3
@@ -191,7 +184,9 @@ interface Task {
 }
 ```
 
-`parentTaskId` 语义：**逻辑分组**，不是执行依赖。父 Task 不参与状态机，仅用于 UI 分组展示。父 Task 可手动标记 done，不要求子 Task 全部完成。
+`parentTaskId` 语义：**逻辑分组**，仅用于 UI 分组展示。
+
+`dependsOn` 语义：**执行依赖**。Task 只有在所有 `dependsOn` 的 Task 状态为 `done` 时才能从 `todo` 转为 `executing`。
 
 #### Task 状态机
 
@@ -220,7 +215,7 @@ todo ──────→ executing ──→ verifying ──┬→ done
 
 | 转换 | 触发条件 | 执行者 |
 |------|----------|--------|
-| todo → executing | 新 Task 创建后，系统触发 handoff 判断（便宜模型根据 channel 成员选择 assignee） | 系统 |
+| todo → executing | dependsOn 全部 done + 系统触发 handoff 判断选择 assignee | 系统 |
 | executing → verifying | Agent 完成工作，自判断交给谁验证 | 当前 agent |
 | executing → blocked | Agent 需要用户输入或外部信息 | 当前 agent |
 | blocked → 恢复到之前状态 | 用户在主时间线或 Thread 回复，系统检测到 blocked task 并恢复 | 系统（用户回复触发） |
@@ -242,7 +237,7 @@ todo ──────→ executing ──→ verifying ──┬→ done
 
 ```typescript
 interface ToolCallRecord {
-  id: string            // LLM 返回的 tool_use id
+  id: string            // Claude Code SDK 返回的 tool_use id
   toolName: string
   input: unknown
   output: string
@@ -253,70 +248,70 @@ interface ToolCallRecord {
 
 ## 3. Agent 执行模型
 
-### 3.1 AgentRunner（替代 QueryEngine）
+### 3.1 Claude Code SDK 驱动
 
-去掉 v2 的 QueryEngine，新建一个更简单的 **AgentRunner**，负责 LLM API 调用 + tool_use 循环。
-
-> **说明**：LLM API（Claude/OpenAI）返回 tool_use 意图后，调用方必须执行工具、把结果喂回去、再次调 API。AgentRunner 就是做这件事的最小循环，比 QueryEngine 轻量（不管 agent 选择、记忆加载、自动升级等）。
+Agent 执行任务时，Nexora 调用 `@anthropic-ai/claude-agent-sdk` 的 `query()` 函数。不自建工具循环、不自建工具集——全部由 Claude Code SDK 处理。
 
 ```typescript
-interface AgentRunnerConfig {
-  model: string                // 具体模型 ID
-  tools: ToolDefinition[]      // 可用工具列表
-  maxRounds: number            // 工具循环上限，默认 20
-  onToolCall?: (call: ToolCall) => void    // 流式回调
-  onToolResult?: (result: ToolResult) => void
-}
+import { query } from "@anthropic-ai/claude-agent-sdk"
 
-interface AgentRunResult {
-  content: string
-  messages: Message[]          // 完整对话历史
-  toolCalls: ToolCallRecord[]  // 所有工具调用记录
-  usage: { inputTokens: number; outputTokens: number }
+async function runAgent(agent: AgentConfig, input: string, ctx: RunContext) {
+  const systemPrompt = await buildSystemPrompt(agent, ctx)
+
+  const stream = query({
+    prompt: input,
+    options: {
+      systemPrompt,
+      model: resolveModel(agent.model),  // cheap/standard/expensive → 具体模型 ID
+      cwd: projectDir,
+      maxTurns: 20,
+      tools: ["Bash", "Read", "Edit", "Write", "Grep", "Glob"],
+      permissionMode: "bypassPermissions",
+    }
+  })
+
+  for await (const msg of stream) {
+    // 写入 Thread（实时可见）
+    await appendToThread(ctx.channelId, ctx.threadId, msg)
+    // WebSocket 推送（前端实时更新）
+    broadcast({ type: "channel_message", channelId: ctx.channelId, message: msg })
+
+    if (msg.type === "result" && msg.subtype === "success") {
+      // 记录成本
+      await costTracker.record({
+        agentName: agent.name,
+        channelId: ctx.channelId,
+        costUsd: msg.total_cost_usd,
+        usage: msg.usage,
+        modelUsage: msg.modelUsage,
+      })
+    }
+  }
 }
 ```
 
-执行流程：
+与 v2 对比：
+
+| v2 | v3 |
+|----|-----|
+| 自建 QueryEngine (工具循环) | Claude Code SDK `query()` |
+| 自建 BashTool/FileReadTool 等 10+ 工具 | Claude Code 内置工具 |
+| 自建 LLM client 封装 | SDK 内部处理 |
+| 自建 ToolRegistry + buildTool | 不需要 |
+| AgentExecutor (选模型+加记忆+autoUpgrade) | 简单的 `runAgent()` 函数 |
+
+**整个 `packages/server/src/engine/` 目录可以删除。**
+
+### 3.2 System Prompt 组装
 
 ```
-Agent 被触发
-    │
-    ▼
-组装 system prompt:
-  1. agent.yaml description
-  2. AGENT.md 全文
-  3. memory/MEMORY.md（限 200 行）
-  4. Task 信息 + 验收标准（如果在 Channel）
+System Prompt =
+  1. agent.yaml description（角色定位）
+  2. AGENT.md 全文（核心指令）
+  3. memory/MEMORY.md（限 200 行，积累的经验）
+  4. Task 信息 + 验收标准（如果在 Channel 执行 Task）
   5. 交接摘要（如果是 handoff）
-    │
-    ▼
-AgentRunner 循环（最多 maxRounds 轮）:
-  1. 调用 LLM API（messages + tools）
-  2. 如果响应包含 tool_use → 执行工具 → 结果追加到 messages → 回到 1
-  3. 如果响应是纯文本（无 tool_use）→ 循环结束
-  4. 如果达到 maxRounds → 强制结束，返回已有内容
-    │
-    ▼
-返回 AgentRunResult
 ```
-
-与 v2 QueryEngine 的区别：
-- 不负责 agent 选择（由 Dispatcher/handoff 处理）
-- 不负责记忆加载（由调用方组装 system prompt）
-- 不负责自动升级（v3 不需要此机制）
-- 更少的职责 = 更简单的代码
-
-### 3.2 工具权限
-
-所有 agent 共享相同的工具集（Bash、FileRead、FileWrite、Grep、Glob、FileEdit、WebFetch）。不按 agent 隔离工具权限。
-
-理由：这是个人工作站，单用户场景，agent 都是用户自己创建的。安全隔离的投入产出比不合理。
-
-如果未来需要工具隔离，可以在 agent.yaml 加可选的 `tools` 字段来限制。
-
-### 3.3 上下文注入
-
-### 3.4 上下文注入
 
 每个 agent 的上下文独立且精简：
 
@@ -327,23 +322,26 @@ AgentRunner 循环（最多 maxRounds 轮）:
 | MEMORY.md | 积累经验 | ≤200 行 |
 | Task 信息 | 描述 + 验收标准 | 几十行 |
 | 交接摘要 | 上个 agent 的产出要点 | 几十行 |
-| Thread 历史 | 自己的 Thread 对话 | 按需 |
 
-**不包含**：
-- 其他 agent 的 Thread 内容
-- 主时间线的全部对话
-- 其他 Task 的执行细节
+**不包含**：其他 agent 的 Thread 内容、主时间线的全部对话、其他 Task 的执行细节。
 
-### 3.5 模型路由
+### 3.3 模型路由
 
 ```
-agent.yaml model: cheap    → 配置的便宜模型
-agent.yaml model: expensive → 配置的贵模型
+agent.yaml model 字段     →  具体模型 ID（从 .nexora/settings.json 读取）
+  cheap                   →  settings.cheap.model（如 claude-haiku-4-5）
+  standard                →  settings.standard.model（如 claude-sonnet-4-6）
+  expensive               →  settings.expensive.model（如 claude-opus-4-6）
 
-系统内部路由（Dispatcher、handoff 判断）→ 强制 cheap
-Agent 实际工作 → 按 agent.yaml 配置
-记忆沉淀反思 → cheap
+系统内部路由（Dispatcher、handoff 判断、记忆沉淀）→ 强制 cheap
+Agent 执行实际任务 → 按 agent.yaml model 配置
 ```
+
+### 3.4 工具权限
+
+所有 agent 共享相同的工具集（Claude Code 内置的 Bash、Read、Edit、Write、Grep、Glob 等）。不按 agent 隔离工具权限。
+
+理由：个人工作站，单用户场景。如果未来需要隔离，可以在 agent.yaml 加可选的 `tools` 字段，传入 SDK 的 `tools` option。
 
 ## 4. 消息路由（Dispatcher）
 
@@ -373,6 +371,8 @@ Channel 成员及当前状态：
 
 回答 JSON: { "target": "agent name", "reason": "..." }
 ```
+
+Dispatcher 的推断也通过 Claude Code SDK 的 `query()` 调用，使用 cheap 模型，`maxTurns: 1`（不需要工具）。
 
 ### 4.3 Fallback 和错误处理
 
@@ -443,7 +443,7 @@ handoff 时，不传完整的 Thread 历史，只传一段**交接摘要**：
 
 **用户直接创建**：通过 UI 或消息命令创建 Task，手动填写验收标准。
 
-**Agent 拆解**：Planner 类 agent 将大需求拆解为多个 Task，自动生成验收标准。
+**Agent 拆解**：Planner 类 agent 将大需求拆解为多个 Task，自动生成验收标准和 dependsOn 关系。
 
 ### 6.2 完整生命周期
 
@@ -452,8 +452,9 @@ handoff 时，不传完整的 Thread 历史，只传一段**交接摘要**：
    来源：用户手动 或 Planner agent 拆解
 
 2. 认领（executing）
+   前提：dependsOn 里的 Task 全部 done
    Agent 自判断"这个任务适合我" → assignee 设为该 agent
-   Agent 在自己的 Thread 里开始工作
+   Agent 在自己的 Thread 里开始工作（一次 Claude Code SDK query() 调用）
 
 3. 完成执行（verifying）
    Agent 在主时间线发 summary
@@ -475,28 +476,28 @@ handoff 时，不传完整的 Thread 历史，只传一段**交接摘要**：
    完成后 → 回到 verifying
 
 6. Channel 完成
-   所有 Task done → 触发工作流沉淀提议
+   所有 Task done → 触发记忆沉淀
 ```
 
 ### 6.3 并行执行
 
-Channel 内多个 Task 可以并行推进：
+Channel 内多个 Task 可以并行推进，前提是 dependsOn 条件满足：
 
 ```
 Channel #实现用户认证
 ├── T1: JWT 工具函数     [done ✅]
-├── T2: 登录接口         [verifying 🔍]  ← 测试小李在验
-├── T3: refresh token    [executing ⚡]  ← 程序员小张在做
-└── T4: 错误处理         [todo 📋]       ← 还没人接
+├── T2: 登录接口         [verifying 🔍] dependsOn: [T1]
+├── T3: refresh token    [executing ⚡] dependsOn: [T1]
+└── T4: 错误处理         [todo 📋]     dependsOn: [T2, T3]
 ```
 
-Task 之间可以有依赖关系（`parentTaskId`），但同级 Task 默认可并行。
+T2 和 T3 都依赖 T1，T1 完成后它们可以并行。T4 依赖 T2 和 T3，只有都完成后才开始。
 
-## 7. 能力沉淀
+## 7. 能力沉淀（v3 只做记忆沉淀）
 
 ### 7.1 记忆沉淀（自动）
 
-每个 Task 完成后，系统用便宜模型问执行者 agent：
+每个 Task 完成后，系统用便宜模型（一次 `query()` 调用，`maxTurns: 1`）问执行者 agent：
 
 ```
 你刚完成了 [JWT 登录实现]。
@@ -527,14 +528,9 @@ MEMORY.md 超过 180 行时触发压缩：
 - 拆分细节到专题文件（如 `memory/typescript.md`）
 - 压缩期间新写入排队等待锁释放
 
-### 7.2 工作流沉淀（用户确认）
+### 7.2 工作流沉淀（v3.1，不在 v3 范围）
 
-Channel 所有 Task 完成后，系统分析协作过程，判断是否可沉淀为工作流。
-
-- 不适合（太特殊）→ 只保留记忆
-- 适合 → 生成工作流 YAML 草稿 → 问用户确认 → 保存到 `workflows/`
-
-沉淀的工作流下次可被识别并复用，跳过 LLM 调用。
+Channel 完成后自动提议沉淀为可复用工作流。推迟到 v3.1 实现，v3 先把核心协作流程跑通。
 
 ## 8. Thread 模型
 
@@ -551,7 +547,7 @@ Channel 所有 Task 完成后，系统分析协作过程，判断是否可沉淀
 ```
 1. Agent 认领 Task 或收到 handoff
 2. 系统在主时间线创建一条 summary 消息，初始 content 为 "⏳ {agent} 正在处理..."
-3. Agent 的所有工作输出（推理、工具调用）写入该 summary 的 Thread
+3. Agent 的所有工作输出（Claude Code SDK 流式消息）写入该 summary 的 Thread
 4. Agent 完成后追加一条新的 summary 消息到主时间线（"✅ T1 完成"）
    注：不更新旧消息（JSONL append-only），而是追加新 summary
 5. 用户可在 Thread 里与 agent 交互，不影响主时间线
@@ -567,7 +563,7 @@ Channel 所有 Task 完成后，系统分析协作过程，判断是否可沉淀
 
 - 只有用户和一个 agent
 - 无 Pipeline、无 Task、无 Dispatcher
-- 消息直接给该 agent
+- 消息直接给该 agent（一次 `query()` 调用）
 - Agent 上下文：AGENT.md + memory + 对话历史
 - 用途：问专业问题、下指令、查记忆、闲聊
 
@@ -577,9 +573,9 @@ Channel 所有 Task 完成后，系统分析协作过程，判断是否可沉淀
 
 | 层级 | 手段 | Token 消耗 |
 |------|------|-----------|
-| L1 工作流复用 | 已沉淀的工作流直接执行 | 0 |
-| L2 便宜模型 | Dispatcher + handoff 判断 + 记忆沉淀 | 极低 |
-| L3 贵模型 | Agent 执行实际任务 | 按需 |
+| L1 便宜模型 | Dispatcher + handoff 判断 + 记忆沉淀 | 极低 |
+| L2 标准模型 | 一般编码/测试任务 | 适中 |
+| L3 贵模型 | 只在复杂推理/架构设计时用 | 按需 |
 
 ### 10.2 上下文隔离
 
@@ -587,6 +583,12 @@ Channel 所有 Task 完成后，系统分析协作过程，判断是否可沉淀
 - 交接只传摘要，不传完整过程
 - MEMORY.md 限 200 行
 - 主时间线不注入 agent 上下文（agent 不需要看全局聊天记录）
+
+### 10.3 Claude Code SDK 内置优化
+
+- SDK 自带 prompt caching（`cache_read_input_tokens`）
+- `maxBudgetUsd` 可设预算上限防止失控
+- `maxTurns` 限制工具循环轮次
 
 ## 11. 存储
 
@@ -609,8 +611,8 @@ agents/
 │       ├── MEMORY.md
 │       └── *.md
 
-workflows/
-└── *.yaml                     # 沉淀的工作流
+workflows/                     # v3.1 使用
+└── *.yaml
 ```
 
 ### 11.2 JSONL 格式
@@ -620,9 +622,9 @@ workflows/
 Channel 文件示例：
 ```jsonl
 {"_meta":true,"id":"ch-1","name":"实现用户登录","type":"channel","members":["programmer","architect"],"createdAt":"...","archived":false}
-{"id":"m1","channelId":"ch-1","author":{"type":"user","name":"user"},"content":"实现JWT登录","messageType":"text","createdAt":"..."}
-{"id":"m2","channelId":"ch-1","author":{"type":"agent","name":"架构师老王"},"content":"✅ 拆解为3个Task","messageType":"summary","createdAt":"..."}
-{"id":"t1","channelId":"ch-1","threadId":"m2","author":{"type":"agent","name":"架构师老王"},"content":"分析需求...","messageType":"text","createdAt":"..."}
+{"id":"m1","channelId":"ch-1","author":{"type":"user","name":"user"},"content":"实现JWT登录","messageType":"text","mentions":[],"createdAt":"..."}
+{"id":"m2","channelId":"ch-1","author":{"type":"agent","name":"架构师老王"},"content":"⏳ 正在拆解需求...","messageType":"summary","mentions":[],"createdAt":"..."}
+{"id":"t1","channelId":"ch-1","threadId":"m2","author":{"type":"agent","name":"架构师老王"},"content":"分析需求...","messageType":"text","mentions":[],"createdAt":"..."}
 ```
 
 ## 12. API 端点
@@ -656,7 +658,7 @@ POST   /api/channels/:id/threads/:msgId Thread 内回复
 
 ```
 GET    /api/channels/:id/tasks          Task 列表（可过滤 status）
-POST   /api/channels/:id/tasks          创建 Task（含 acceptanceCriteria）
+POST   /api/channels/:id/tasks          创建 Task（含 acceptanceCriteria + dependsOn）
 PATCH  /api/channels/:id/tasks/:taskId  更新状态 / 分配
 DELETE /api/channels/:id/tasks/:taskId  删除
 ```
@@ -675,14 +677,7 @@ GET    /api/agents/:name/memory/:file   读 memory 文件
 PUT    /api/agents/:name/memory/:file   写 memory 文件
 ```
 
-### 12.5 Workflow
-
-```
-GET    /api/workflows                   列出沉淀的工作流
-POST   /api/workflows                   保存工作流
-```
-
-### 12.6 WebSocket
+### 12.5 WebSocket
 
 保持 `/ws` 端点。使用 discriminated union 定义消息类型：
 
@@ -738,25 +733,37 @@ type WSMessage =
 
 | 现有模块 | v3 处理方式 |
 |----------|------------|
-| QueryEngine (工具循环) | **删除**，改为直调 LLM API |
-| WorkflowExecutor | **保留**，用于沉淀后的工作流执行 |
+| engine/ 目录（QueryEngine + 所有工具 + LLM client） | **全部删除**，由 Claude Code SDK 替代 |
+| AgentExecutor | **删除**，由简单的 `runAgent()` 函数替代 |
+| WorkflowExecutor | **保留**，v3.1 工作流沉淀时复用 |
 | Agent YAML + Registry | **重构**，从平铺 YAML 改为目录化 |
 | ChannelStore | **重写**，新数据模型 |
-| TaskStore | **重写**，加验收标准 + 状态机 |
-| 三级记忆 | **简化**，记忆跟着 agent 走（agent/name/memory/） |
+| TaskStore | **重写**，加验收标准 + 状态机 + dependsOn |
+| 三级记忆 | **简化**，记忆跟着 agent 走（agents/name/memory/） |
 | Router Agent | **替换**为 Dispatcher 路由逻辑 |
 | WebSocket | **保留**，扩展消息类型 |
 | 前端 Slack 布局 | **保留**，加新组件 |
-| AgentExecutor | **重写**，简化为直调 LLM |
-| Bootstrap | **重写**，适配新架构 |
-| 成本追踪 | **保留** |
-| 工具系统 (buildTool) | **保留**，作为 LLM tool_use 的工具定义 |
-| 成本追踪 | **保留**，每次 AgentRunner 调用完成后记录一条 CostEntry（含 agentName + channelId） |
+| Bootstrap | **重写**，适配 Claude Code SDK 初始化 |
+| 成本追踪 | **简化**，直接用 SDK 返回的 `total_cost_usd` |
+| 工具系统 (buildTool/ToolRegistry) | **删除**，Claude Code SDK 内置 |
 
-## 15. 不在 v3 范围内
+## 15. 新增依赖
 
+```
+@anthropic-ai/claude-agent-sdk    # Claude Code SDK，核心执行引擎
+```
+
+移除的依赖（随 engine/ 删除）：
+```
+@anthropic-ai/sdk                 # 直接 API 调用，不再需要
+```
+
+## 16. 不在 v3 范围内
+
+- 工作流沉淀（v3.1）
 - 用户权限管理（单用户场景）
 - 飞书/微信集成（后续考虑）
 - 工作流可视化编辑器（先 YAML 手写）
 - Agent 市场/共享（先本地使用）
-- 多模型 provider 热切换（保持现有 cheap/expensive 双模型配置）
+- 非 Claude 模型支持（先绑定 Claude Code SDK，后续可替换为自建引擎）
+- JSONL 索引/分页优化
