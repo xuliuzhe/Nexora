@@ -16,6 +16,7 @@ export function CreateAgentModal({ onClose, onCreated }: Props) {
   const [memoryScope, setMemoryScope] = useState<"global" | "project" | "own">("own");
   const [systemPrompt, setSystemPrompt] = useState("");
   const [loading, setLoading] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function handleSubmit() {
@@ -46,6 +47,25 @@ export function CreateAgentModal({ onClose, onCreated }: Props) {
   }
 
   const labelCls = "text-xs font-bold uppercase tracking-wider";
+
+  async function handleGenerate() {
+    const trimmedName = name.trim();
+    if (!trimmedName) return;
+    setGenerating(true);
+    setError(null);
+    try {
+      const res = await apiPost<{ systemPrompt: string }>("/agents/generate-prompt", {
+        name: trimmedName,
+        description: description.trim() || undefined,
+      });
+      setSystemPrompt(res.systemPrompt);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Generate failed");
+    } finally {
+      setGenerating(false);
+    }
+  }
+
   const inputCls = "w-full thick-border p-3 font-medium placeholder:opacity-30 focus:border-4 outline-none bg-white";
 
   return (
@@ -127,7 +147,17 @@ export function CreateAgentModal({ onClose, onCreated }: Props) {
 
           {/* SYSTEM_PROMPT */}
           <div className="flex flex-col gap-1.5">
-            <label className={labelCls}>SYSTEM_PROMPT</label>
+            <div className="flex items-center justify-between">
+              <label className={labelCls}>SYSTEM_PROMPT</label>
+              <button
+                type="button"
+                onClick={handleGenerate}
+                disabled={generating || !name.trim()}
+                className="thick-border px-3 py-1 text-xs font-bold uppercase tracking-wider bg-yellow-100 hover:bg-yellow-200 disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {generating ? "GENERATING..." : "AI GENERATE"}
+              </button>
+            </div>
             <textarea
               value={systemPrompt}
               onChange={(e) => setSystemPrompt(e.target.value)}

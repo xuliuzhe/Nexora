@@ -110,6 +110,7 @@ async function start() {
       agentsDir: deps.agentsDir,
       memoryDir: getMemoryDir(),
       channelStore: deps.channelStore,
+      cheapClient: deps.cheapClient,
     });
 
     // Threads routes

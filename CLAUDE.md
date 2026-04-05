@@ -121,3 +121,18 @@ interface AgentConfig { name; description; model: "cheap"|"expensive"; autoUpgra
 // 查询结果（engine/query/types.ts）
 interface QueryResult { content: string; messages: Message[]; toolResults: ToolResult[]; usage: { inputTokens; outputTokens } }
 ```
+
+## Browser Testing
+
+**不要使用 Playwright**。使用 Chrome DevTools Protocol (CDP) 直接连接浏览器进行截图和测试。
+
+```bash
+# 启动 Chrome（带远程调试端口）
+chrome.exe --remote-debugging-port=9222 --headless --disable-gpu --window-size=1440,900
+
+# 通过 CDP 截图
+curl http://localhost:9222/json  # 获取 tab 列表
+# 然后通过 WebSocket 发送 CDP 命令
+```
+
+优先用 bun 脚本直接调用 CDP WebSocket API，不依赖 Playwright。

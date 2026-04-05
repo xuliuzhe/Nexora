@@ -1,7 +1,7 @@
 import { resolve, join } from "node:path";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import type { LLMClientConfig } from "./engine/api/types.js";
+import type { LLMClient, LLMClientConfig } from "./engine/api/types.js";
 import { createLLMClient } from "./engine/api/factory.js";
 import { ToolRegistry } from "./engine/tools/registry.js";
 import { bashTool } from "./engine/tools/bash/bashTool.js";
@@ -61,6 +61,7 @@ export interface BootstrapResult {
   agentStatus: AgentStatusManager;
   channelService: ChannelService;
   agentsDir: string;
+  cheapClient: LLMClient;
   llmInfo: {
     cheap: { provider: string; model: string; baseUrl?: string };
     expensive: { provider: string; model: string; baseUrl?: string };
@@ -261,6 +262,7 @@ export async function bootstrap(): Promise<BootstrapResult> {
     agentStatus,
     channelService,
     agentsDir,
+    cheapClient,
     llmInfo: {
       cheap: {
         provider: cheapConfig.provider,

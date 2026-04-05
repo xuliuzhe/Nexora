@@ -8,6 +8,7 @@ import { AgentConfigSchema, CreateAgentSchema, UpdateAgentSchema } from "@nexora
 import type { AgentRegistry } from "../agent/registry.js";
 import type { AgentStatusManager } from "../services/agentStatus.js";
 import type { ChannelStore } from "../storage/channel.js";
+import type { LLMClient } from "../engine/api/types.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -19,6 +20,7 @@ export interface AgentRouteDeps {
   agentsDir: string;
   memoryDir: string;
   channelStore: ChannelStore;
+  cheapClient?: LLMClient;
 }
 
 // ---------------------------------------------------------------------------
@@ -78,6 +80,45 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
   });
 
   // -------------------------------------------------------------------------
+  // POST /generate-prompt — AI generate systemPrompt from name + description
+  // -------------------------------------------------------------------------
+  app.post(
+    "/generate-prompt",
+    zValidator(
+      "json",
+      z.object({ name: z.string(), description: z.string().optional() }),
+    ),
+    async (c) => {
+      if (!deps.cheapClient) {
+        return c.json({ error: "LLM not available" }, 503);
+      }
+
+      const { name, description } = c.req.valid("json");
+      const desc = description?.trim() ? `，描述为"${description.trim()}"` : "";
+
+      const result = await deps.cheapClient.chat({
+        messages: [
+          {
+            role: "user",
+            content: `请为一个名为"${name}"${desc}的 AI Agent 生成专业的 system prompt。
+
+要求：
+1. 用中文编写
+2. 明确角色定位和专业领域
+3. 列出核心职责（3-5条）
+4. 包含回复规范（简洁、专业、中文）
+5. 直接输出 prompt 内容，不要包裹在代码块中，不要加标题或解释`,
+          },
+        ],
+        maxTokens: 1024,
+        temperature: 0.7,
+      });
+
+      return c.json({ systemPrompt: result.content.trim() });
+    },
+  );
+
+  // -------------------------------------------------------------------------
   // POST / — create new agent
   // -------------------------------------------------------------------------
   app.post("/", zValidator("json", CreateAgentSchema), async (c) => {
@@ -87,6 +128,28 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
       return c.json({ error: `Agent '${body.name}' already exists` }, 409);
     }
 
+    // Auto-generate systemPrompt if not provided
+    let { systemPrompt } = body;
+    if (!systemPrompt && deps.cheapClient) {
+      const desc = body.description?.trim()
+        ? `，描述为"${body.description.trim()}"`
+        : "";
+      try {
+        const res = await deps.cheapClient.chat({
+          messages: [
+            {
+              role: "user",
+              content: `请为一个名为"${body.name}"${desc}的 AI Agent 生成专业的 system prompt。要求：用中文编写，明确角色定位，列出3-5条核心职责，包含回复规范。直接输出 prompt 内容，不要代码块或解释。`,
+            },
+          ],
+          maxTokens: 1024,
+        });
+        systemPrompt = res.content.trim();
+      } catch {
+        // Fallback: proceed without systemPrompt
+      }
+    }
+
     const yamlContent = toYaml({
       name: body.name,
       description: body.description,
@@ -94,14 +157,14 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
       autoUpgrade: body.autoUpgrade,
       tools: body.tools,
       memoryScope: body.memoryScope,
-      systemPrompt: body.systemPrompt,
+      systemPrompt,
       maxToolRounds: body.maxToolRounds,
       maxDepth: body.maxDepth,
     });
 
     await writeFile(join(deps.agentsDir, `${body.name}.yaml`), yamlContent, "utf-8");
 
-    const parsed = AgentConfigSchema.parse(body);
+    const parsed = AgentConfigSchema.parse({ ...body, systemPrompt });
     deps.agentRegistry.register(parsed);
     deps.agentStatus.setStatus(body.name, "online");
 
