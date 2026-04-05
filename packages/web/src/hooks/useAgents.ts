@@ -3,11 +3,26 @@ import { api } from "./api";
 import type { WSMessage } from "./useWebSocket";
 
 export interface AgentInfo {
+  dirName: string;
   name: string;
   description: string;
-  model: "cheap" | "expensive";
-  tools: string[];
-  status: "online" | "busy" | "offline";
+  skills: string[];
+  model: "cheap" | "standard" | "expensive";
+  instructions: string;
+  memory: string;
+  status: "idle" | "busy";
+}
+
+interface LoadedAgent {
+  dirName: string;
+  config: {
+    name: string;
+    description: string;
+    skills: string[];
+    model: "cheap" | "standard" | "expensive";
+  };
+  instructions: string;
+  memory: string;
 }
 
 export function useAgents() {
@@ -16,8 +31,19 @@ export function useAgents() {
 
   const refresh = useCallback(async () => {
     try {
-      const data = await api<AgentInfo[]>("/agents");
-      setAgents(data);
+      const data = await api<LoadedAgent[]>("/agents");
+      setAgents(
+        data.map((a) => ({
+          dirName: a.dirName,
+          name: a.config.name,
+          description: a.config.description,
+          skills: a.config.skills,
+          model: a.config.model,
+          instructions: a.instructions,
+          memory: a.memory,
+          status: "idle" as const,
+        })),
+      );
     } catch (err) {
       console.error("Failed to fetch agents:", err);
     } finally {
@@ -31,12 +57,13 @@ export function useAgents() {
 
   const handleWS = useCallback((wsMsg: WSMessage) => {
     if (wsMsg.type === "agent_status") {
-      const { name, status } = wsMsg.data as {
-        name: string;
-        status: AgentInfo["status"];
-      };
+      const { agentName, status } = wsMsg;
       setAgents((prev) =>
-        prev.map((a) => (a.name === name ? { ...a, status } : a)),
+        prev.map((a) =>
+          a.dirName === agentName || a.name === agentName
+            ? { ...a, status: status === "busy" ? "busy" : "idle" }
+            : a,
+        ),
       );
     }
   }, []);

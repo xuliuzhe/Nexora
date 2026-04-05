@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback } from "react";
 import { api } from "./api";
+import type { WSMessage } from "./useWebSocket";
 
 export interface ThreadSummary {
   parentMessage: {
     id: string;
     content: string;
-    sender: { type: "user" | "agent"; name: string };
+    author: { type: "user" | "agent" | "system"; name: string };
     createdAt: string;
   };
   channelId: string;
@@ -34,10 +35,10 @@ export function useThreads() {
   }, [refresh]);
 
   const handleWS = useCallback(
-    (msg: { type: string; data: unknown }) => {
+    (msg: WSMessage) => {
       if (
         msg.type === "channel_message" &&
-        (msg.data as { parentId?: string })?.parentId
+        msg.message?.threadId
       ) {
         refresh();
       }

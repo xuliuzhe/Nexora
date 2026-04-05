@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { WSMessage as SharedWSMessage } from "@nexora/shared";
 
-export interface WSMessage {
-  type: string;
-  taskId: string;
-  timestamp: number;
-  data: unknown;
-}
+// Re-export the shared WSMessage type for consumers
+export type WSMessage = SharedWSMessage;
 
 type Listener = (msg: WSMessage) => void;
 

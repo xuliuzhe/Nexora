@@ -2,29 +2,32 @@ import { useCallback, useEffect, useState } from "react";
 import { api, apiPost } from "./api";
 import type { WSMessage } from "./useWebSocket";
 
-export interface ChannelMessage {
+export interface Message {
   id: string;
   channelId: string;
-  parentId?: string;
-  sender: { type: "user" | "agent"; name: string };
+  threadId?: string;
+  author: { type: "user" | "agent" | "system"; name: string };
   content: string;
+  messageType: "text" | "handoff" | "summary" | "system";
   mentions: string[];
-  role: "user" | "assistant" | "system" | "tool";
+  metadata?: {
+    handoffTo?: string;
+    handoffFrom?: string;
+    handoffReason?: string;
+    taskId?: string;
+  };
   createdAt: string;
-  replyCount?: number;
 }
 
 export function useMessages(channelId: string | undefined) {
-  const [messages, setMessages] = useState<ChannelMessage[]>([]);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
     if (!channelId) return;
     setLoading(true);
     try {
-      const data = await api<ChannelMessage[]>(
-        `/channels/${channelId}/messages`,
-      );
+      const data = await api<Message[]>(`/channels/${channelId}/messages`);
       setMessages(data);
     } catch (err) {
       console.error("Failed to fetch messages:", err);
@@ -40,10 +43,10 @@ export function useMessages(channelId: string | undefined) {
   const sendMessage = useCallback(
     async (content: string, asTask = false) => {
       if (!channelId) return;
-      const msg = await apiPost<ChannelMessage>(
-        `/channels/${channelId}/messages`,
-        { content, asTask },
-      );
+      const msg = await apiPost<Message>(`/channels/${channelId}/messages`, {
+        content,
+        asTask,
+      });
       setMessages((prev) => [...prev, msg]);
       return msg;
     },
@@ -52,13 +55,10 @@ export function useMessages(channelId: string | undefined) {
 
   const handleWS = useCallback(
     (wsMsg: WSMessage) => {
-      if (
-        wsMsg.type === "channel_message" &&
-        wsMsg.taskId === channelId
-      ) {
-        const msg = wsMsg.data as ChannelMessage;
-        // Only add main messages (no parentId)
-        if (!msg.parentId) {
+      if (wsMsg.type === "channel_message" && wsMsg.channelId === channelId) {
+        const msg = wsMsg.message;
+        // Only add main messages (no threadId)
+        if (!msg.threadId) {
           setMessages((prev) => {
             if (prev.some((m) => m.id === msg.id)) return prev;
             return [...prev, msg];
