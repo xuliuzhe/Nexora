@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { mkdir, readFile, writeFile, readdir } from "node:fs/promises";
+import { mkdir, readFile, writeFile, readdir, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { stringify as toYaml } from "yaml";
 import { CreateAgentSchema, UpdateAgentSchema, AgentConfigSchema } from "@nexora/shared";
@@ -41,8 +41,7 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
     const agents = await Promise.all(
       dirNames.map(async (dirName) => {
         try {
-          const loaded = await loadAgent(deps.agentsDir, dirName);
-          return { ...loaded.config, dirName };
+          return await loadAgent(deps.agentsDir, dirName);
         } catch {
           return null;
         }
@@ -80,7 +79,7 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
     const name = c.req.param("name");
     try {
       const loaded = await loadAgent(deps.agentsDir, name);
-      return c.json({ ...loaded.config, dirName: loaded.dirName });
+      return c.json(loaded);
     } catch {
       return c.json({ error: `Agent '${name}' not found` }, 404);
     }
@@ -131,8 +130,13 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
     async (c) => {
       const name = c.req.param("name");
       const { content } = c.req.valid("json");
+
+      const existing = await listAgents(deps.agentsDir);
+      if (!existing.includes(name)) {
+        return c.json({ error: `Agent '${name}' not found` }, 404);
+      }
+
       const agentDir = join(deps.agentsDir, name);
-      await mkdir(agentDir, { recursive: true });
       await writeFile(join(agentDir, "AGENT.md"), content, "utf-8");
       return c.json({ saved: true });
     },
@@ -146,10 +150,18 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
     const memDir = join(deps.agentsDir, name, "memory");
     try {
       const entries = await readdir(memDir, { withFileTypes: true });
-      const files = entries.filter((e) => e.isFile()).map((e) => e.name);
-      return c.json(files);
+      const files = await Promise.all(
+        entries
+          .filter((e) => e.isFile())
+          .map(async (e) => {
+            const filePath = join(memDir, e.name);
+            const info = await stat(filePath);
+            return { name: e.name, size: info.size, updatedAt: info.mtime.toISOString() };
+          }),
+      );
+      return c.json({ files });
     } catch {
-      return c.json([]);
+      return c.json({ files: [] });
     }
   });
 
@@ -187,12 +199,36 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
         return c.json({ error: "Invalid filename" }, 400);
       }
 
+      const existing = await listAgents(deps.agentsDir);
+      if (!existing.includes(name)) {
+        return c.json({ error: `Agent '${name}' not found` }, 404);
+      }
+
       const memDir = join(deps.agentsDir, name, "memory");
       await mkdir(memDir, { recursive: true });
       await writeFile(join(memDir, file), content, "utf-8");
       return c.json({ saved: true });
     },
   );
+
+  // -------------------------------------------------------------------------
+  // DELETE /:name/memory/:file — delete a memory file
+  // -------------------------------------------------------------------------
+  app.delete("/:name/memory/:file", async (c) => {
+    const name = c.req.param("name");
+    const file = c.req.param("file");
+
+    if (!validateFilename(file)) {
+      return c.json({ error: "Invalid filename" }, 400);
+    }
+
+    try {
+      await unlink(join(deps.agentsDir, name, "memory", file));
+      return c.json({ ok: true });
+    } catch {
+      return c.json({ error: "File not found" }, 404);
+    }
+  });
 
   return app;
 }

@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { CreateTaskSchema, UpdateTaskSchema, TaskStatusSchema } from "@nexora/shared";
 import type { TaskStore } from "../storage/task.js";
+import type { ChannelStore } from "../storage/channel.js";
 import { validateTransition } from "../services/taskStateMachine.js";
 import { broadcast } from "./ws.js";
 
@@ -11,6 +12,7 @@ import { broadcast } from "./ws.js";
 
 export interface TaskRouteDeps {
   taskStore: TaskStore;
+  channelStore: ChannelStore;
 }
 
 // ---------------------------------------------------------------------------
@@ -47,6 +49,10 @@ export function createTaskRoutes(deps: TaskRouteDeps) {
   app.post("/", zValidator("json", CreateTaskSchema), async (c) => {
     const channelId = requireParam(c, "channelId");
     const body = c.req.valid("json");
+
+    const channel = await deps.channelStore.get(channelId);
+    if (!channel) return c.json({ error: "Channel not found" }, 404);
+
     const task = await deps.taskStore.create(channelId, body);
 
     broadcast({ type: "task_update", channelId, task });

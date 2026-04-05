@@ -76,7 +76,7 @@ async function start() {
 
     realApp.route(
       "/api/channels/:channelId/tasks",
-      createTaskRoutes({ taskStore: deps.taskStore }),
+      createTaskRoutes({ taskStore: deps.taskStore, channelStore: deps.channelStore }),
     );
 
     realApp.route(

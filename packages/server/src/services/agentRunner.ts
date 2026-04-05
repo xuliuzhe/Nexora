@@ -17,6 +17,18 @@ export interface ModelConfig {
   expensive: string
 }
 
+export interface LLMTierSettings {
+  apiKey: string
+  baseUrl?: string
+  model: string
+}
+
+export interface LLMSettings {
+  cheap?: LLMTierSettings
+  standard?: LLMTierSettings
+  expensive?: LLMTierSettings
+}
+
 // ---------------------------------------------------------------------------
 // buildSystemPrompt
 // ---------------------------------------------------------------------------

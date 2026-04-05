@@ -1,12 +1,14 @@
+import Anthropic from "@anthropic-ai/sdk";
 import type { Message } from "@nexora/shared";
 import type { ChannelStore } from "../storage/channel.js";
 import type { TaskStore } from "../storage/task.js";
-import type { ModelConfig } from "./agentRunner.js";
+import type { ModelConfig, LLMSettings } from "./agentRunner.js";
+import { buildSystemPrompt, resolveModel } from "./agentRunner.js";
 import type { HandoffTracker } from "./handoff.js";
 import { parseMentions } from "./mentionParser.js";
 import { dispatchMessage } from "./dispatcher.js";
 import { broadcast } from "../routes/ws.js";
-import { listAgents } from "../agent/loader.js";
+import { listAgents, loadAgent } from "../agent/loader.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -17,6 +19,7 @@ export interface ChannelServiceDeps {
   taskStore: TaskStore;
   agentsDir: string;
   modelConfig: ModelConfig;
+  llmSettings: LLMSettings;
   handoffTracker: HandoffTracker;
 }
 
@@ -69,7 +72,7 @@ export class ChannelService {
         console.error(`[channel-service] Agent ${target} reply failed:`, err);
       });
     } else if (dispatch.rule === "infer") {
-      console.log(`[channel-service] Channel ${channelId}: rule=infer, no LLM available yet`);
+      console.log(`[channel-service] Channel ${channelId}: rule=infer, no LLM router yet`);
     }
 
     return message;
@@ -115,7 +118,7 @@ export class ChannelService {
   }
 
   // ---------------------------------------------------------------------------
-  // Private: execute agent reply (stub — real SDK call goes here)
+  // Private: execute agent reply via Anthropic SDK
   // ---------------------------------------------------------------------------
 
   private async executeAgentReply(
@@ -123,18 +126,89 @@ export class ChannelService {
     agentName: string,
     threadId: string,
   ): Promise<void> {
-    // TODO: integrate @anthropic-ai/claude-agent-sdk once API keys are available.
-    // Steps:
-    //  1. loadAgent(agentsDir, agentName)
-    //  2. buildSystemPrompt(agent, ctx)
-    //  3. Fetch message history from channelStore
-    //  4. Call SDK query(), stream results
-    //  5. appendMessage as agent reply
-    //  6. broadcast channel_message
-    //  7. Run handoff judgment, memorySaver
+    const agent = await loadAgent(this.deps.agentsDir, agentName);
+    const modelTier = agent.config.model;
+    const modelId = resolveModel(modelTier, this.deps.modelConfig);
+
+    // Resolve LLM settings: try tier, fallback to cheap, then expensive
+    const tierSettings = this.deps.llmSettings[modelTier]
+      ?? this.deps.llmSettings.cheap
+      ?? this.deps.llmSettings.expensive;
+
+    if (!tierSettings) {
+      console.log(`[channel-service] No LLM config for agent ${agentName} (${modelTier}), skipping`);
+      return;
+    }
+
+    // Build system prompt
+    const systemPrompt = buildSystemPrompt(agent, {});
+
+    // Fetch recent messages for context (last 20)
+    const recentMessages = await this.deps.channelStore.getMainMessages(channelId, { limit: 20 });
+    const chatMessages: Anthropic.MessageParam[] = recentMessages.map((m) => ({
+      role: m.author.type === "user" ? "user" as const : "assistant" as const,
+      content: m.content,
+    }));
+
+    // Ensure conversation starts with a user message
+    if (chatMessages.length === 0 || chatMessages[0].role !== "user") {
+      chatMessages.unshift({ role: "user", content: "(conversation start)" });
+    }
+
+    // Merge consecutive same-role messages
+    const merged: Anthropic.MessageParam[] = [];
+    for (const msg of chatMessages) {
+      if (merged.length > 0 && merged[merged.length - 1].role === msg.role) {
+        const prev = merged[merged.length - 1];
+        prev.content = `${prev.content}\n${msg.content}`;
+      } else {
+        merged.push({ ...msg });
+      }
+    }
+
+    // Ensure last message is from user
+    if (merged.length > 0 && merged[merged.length - 1].role !== "user") {
+      merged.push({ role: "user", content: "(请回复)" });
+    }
+
+    console.log(`[channel-service] Calling ${modelId} for agent ${agentName} (${merged.length} msgs)`);
+
+    // Call Anthropic API
+    const client = new Anthropic({
+      apiKey: tierSettings.apiKey,
+      baseURL: tierSettings.baseUrl,
+    });
+
+    const response = await client.messages.create({
+      model: modelId,
+      max_tokens: 2048,
+      system: systemPrompt,
+      messages: merged,
+    });
+
+    // Extract text response
+    const textContent = response.content
+      .filter((block): block is Anthropic.TextBlock => block.type === "text")
+      .map((block) => block.text)
+      .join("\n");
+
+    if (!textContent.trim()) {
+      console.log(`[channel-service] Agent ${agentName} returned empty response`);
+      return;
+    }
+
+    // Save agent reply
+    const reply = await this.deps.channelStore.addMessage(channelId, {
+      author: { type: "agent", name: agentName },
+      content: textContent,
+      threadId,
+    });
+
+    // Broadcast
+    broadcast({ type: "channel_message", channelId, message: reply });
 
     console.log(
-      `[channel-service] Would run agent ${agentName} for channel=${channelId} thread=${threadId}`,
+      `[channel-service] Agent ${agentName} replied (${textContent.length} chars)`,
     );
   }
 }

@@ -8,13 +8,15 @@ import { loadAllAgents } from "./agent/loader.js";
 import { CostTracker } from "./cost/tracker.js";
 import { ChannelService } from "./services/channelService.js";
 import { HandoffTracker } from "./services/handoff.js";
-import type { ModelConfig } from "./services/agentRunner.js";
+import type { ModelConfig, LLMSettings } from "./services/agentRunner.js";
 
 // ---------------------------------------------------------------------------
 // Settings types
 // ---------------------------------------------------------------------------
 
 interface ModelSettings {
+  apiKey?: string;
+  baseUrl?: string;
   model: string;
 }
 
@@ -33,6 +35,7 @@ export interface BootstrapResult {
   taskStore: TaskStore;
   agentsDir: string;
   modelConfig: ModelConfig;
+  llmSettings: LLMSettings;
   handoffTracker: HandoffTracker;
   channelService: ChannelService;
   costTracker: CostTracker;
@@ -87,6 +90,18 @@ function buildModelConfig(settings: NexoraSettings | null): ModelConfig {
   };
 }
 
+function buildLLMSettings(settings: NexoraSettings | null): LLMSettings {
+  const result: LLMSettings = {};
+  for (const tier of ["cheap", "standard", "expensive"] as const) {
+    const s = settings?.[tier];
+    const apiKey = s?.apiKey ?? process.env.ANTHROPIC_API_KEY;
+    if (apiKey && s?.model) {
+      result[tier] = { apiKey, baseUrl: s.baseUrl, model: s.model };
+    }
+  }
+  return result;
+}
+
 // ---------------------------------------------------------------------------
 // Ensure default channels
 // ---------------------------------------------------------------------------
@@ -131,6 +146,7 @@ export async function bootstrap(): Promise<BootstrapResult> {
 
   // 2. Build model config
   const modelConfig = buildModelConfig(fileSettings);
+  const llmSettings = buildLLMSettings(fileSettings);
   console.log(
     `[bootstrap] 模型配置: cheap=${modelConfig.cheap}, standard=${modelConfig.standard}`,
   );
@@ -157,6 +173,7 @@ export async function bootstrap(): Promise<BootstrapResult> {
     taskStore,
     agentsDir,
     modelConfig,
+    llmSettings,
     handoffTracker,
   });
 
@@ -173,6 +190,7 @@ export async function bootstrap(): Promise<BootstrapResult> {
     taskStore,
     agentsDir,
     modelConfig,
+    llmSettings,
     handoffTracker,
     channelService,
     costTracker,
