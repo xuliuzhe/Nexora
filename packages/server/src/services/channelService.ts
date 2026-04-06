@@ -196,10 +196,12 @@ export class ChannelService {
   // Private: core agent execution via Claude Agent SDK
   // ---------------------------------------------------------------------------
 
+  private static readonly MAX_CHAIN_DEPTH = 3;
+
   private async executeAgentCore(
     channelId: string,
     agentName: string,
-    opts: { threadId?: string; task?: Task },
+    opts: { threadId?: string; task?: Task; chainDepth?: number },
   ): Promise<string | null> {
     const agent = await loadAgent(this.deps.agentsDir, agentName);
     const modelTier = agent.config.model;
@@ -267,19 +269,22 @@ export class ChannelService {
       broadcast({ type: "channel_message", channelId, message: reply });
       console.log(`[channel-service] Agent ${agentName} replied (${textContent.length} chars)`);
 
-      // Trigger @mentioned agents in reply
-      if (replyMentions.length > 0) {
+      // Trigger @mentioned agents in reply (with depth limit)
+      const depth = opts.chainDepth ?? 0;
+      if (replyMentions.length > 0 && depth < ChannelService.MAX_CHAIN_DEPTH) {
         const channel = await this.deps.channelStore.get(channelId);
         const memberSet = new Set(channel?.members ?? []);
         const mentionedAgents = replyMentions.filter(
           (m) => m !== agentName && memberSet.has(m),
         );
         for (const target of mentionedAgents) {
-          console.log(`[channel-service] Agent ${agentName} @mentioned ${target}, triggering reply`);
-          this.executeAgentCore(channelId, target, { threadId: opts.threadId }).catch((err) => {
+          console.log(`[channel-service] Agent ${agentName} @mentioned ${target}, triggering reply (depth ${depth + 1}/${ChannelService.MAX_CHAIN_DEPTH})`);
+          this.executeAgentCore(channelId, target, { threadId: opts.threadId, chainDepth: depth + 1 }).catch((err) => {
             console.error(`[channel-service] Triggered agent ${target} reply failed:`, err);
           });
         }
+      } else if (replyMentions.length > 0) {
+        console.log(`[channel-service] Agent ${agentName} @mentioned others but chain depth ${depth} reached limit, stopping`);
       }
 
       return textContent;
