@@ -10,41 +10,10 @@ import { TaskBar } from "../components/task/TaskBar";
 import { TaskPanel } from "../components/task/TaskPanel";
 import { ThreadPanel } from "../components/thread/ThreadPanel";
 import { ThreadMessage } from "../components/thread/ThreadMessage";
-import { useMessages, type Message } from "../hooks/useMessages";
+import { useMessages } from "../hooks/useMessages";
 import { useThread } from "../hooks/useThread";
 import { useTasks } from "../hooks/useTasks";
-
-/** Convert backend Message to frontend MessageData */
-function toMessageData(msg: Message): MessageData {
-  // Handle v2 messages that have `sender` instead of `author`
-  const raw = msg as unknown as Record<string, unknown>;
-  const author = msg.author ?? (raw.sender as Message["author"]);
-  const base = {
-    id: msg.id,
-    author: author?.name ?? "unknown",
-    authorType: author?.type,
-    time: new Date(msg.createdAt).toLocaleTimeString("zh-CN", {
-      hour: "2-digit",
-      minute: "2-digit",
-    }),
-    content: msg.content,
-    messageType: msg.messageType,
-    threadId: msg.threadId,
-  };
-
-  if (msg.messageType === "handoff" && msg.metadata) {
-    return {
-      ...base,
-      handoff: {
-        from: msg.metadata.handoffFrom ?? msg.author.name,
-        to: msg.metadata.handoffTo ?? "",
-        reason: msg.metadata.handoffReason ?? "",
-      },
-    };
-  }
-
-  return base;
-}
+import { toMessageData } from "../utils/toMessageData";
 
 export function ChannelPage() {
   const { channelId } = useParams();

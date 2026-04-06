@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useParams } from "react-router";
 import { useApp } from "../../App";
-import { api } from "../../hooks/api";
+import { MessageInput } from "../../components/chat/MessageInput";
+import { MessageList } from "../../components/chat/MessageList";
+import { api, apiPost } from "../../hooks/api";
+import { useMessages } from "../../hooks/useMessages";
+import { toMessageData } from "../../utils/toMessageData";
 import { AgentConfigEditor } from "./AgentConfigEditor";
 import { AgentInstructionsEditor } from "./AgentInstructionsEditor";
 import { AgentMemoryManager } from "./AgentMemoryManager";
@@ -29,11 +33,11 @@ const tabs: { key: Tab; label: string }[] = [
 
 export function AgentPage() {
   const { agentName } = useParams<{ agentName: string }>();
-  const navigate = useNavigate();
-  const { channels } = useApp();
+  const { onWS } = useApp();
   const [detail, setDetail] = useState<AgentDetail | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<Tab>("config");
+  const [tab, setTab] = useState<Tab>("chat");
+  const [dmChannelId, setDmChannelId] = useState<string>();
 
   const fetchDetail = useCallback(async () => {
     if (!agentName) return;
@@ -48,9 +52,36 @@ export function AgentPage() {
     }
   }, [agentName]);
 
+  // Ensure DM channel exists on mount
+  useEffect(() => {
+    if (!agentName) return;
+    apiPost<{ channelId: string }>(`/agents/${agentName}/ensure-dm`, {}).then(
+      (res) => setDmChannelId(res.channelId),
+      (err) => console.error("Failed to ensure DM channel:", err),
+    );
+  }, [agentName]);
+
   useEffect(() => {
     fetchDetail();
   }, [fetchDetail]);
+
+  // Messages for the DM channel
+  const {
+    messages: rawMessages,
+    loading: msgsLoading,
+    sendMessage,
+    handleWS: msgWS,
+  } = useMessages(dmChannelId);
+
+  // Wire WS handler
+  useEffect(() => onWS(msgWS), [onWS, msgWS]);
+
+  const handleSend = useCallback(
+    async (content: string, asTask: boolean) => {
+      await sendMessage(content, asTask);
+    },
+    [sendMessage],
+  );
 
   if (loading) {
     return (
@@ -68,12 +99,7 @@ export function AgentPage() {
     );
   }
 
-  const dmChannel = channels.find(
-    (c) =>
-      c.type === "dm" &&
-      (c.name === `DM:${detail.config.name}` ||
-        c.members.includes(detail.dirName)),
-  );
+  const messages = rawMessages.map(toMessageData);
 
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
@@ -109,53 +135,38 @@ export function AgentPage() {
       </div>
 
       {/* Tab content */}
-      <div className="flex-1 overflow-y-auto min-h-0">
-        {tab === "chat" && (
-          <div className="p-8 flex flex-col items-start gap-4">
-            <p className="text-sm font-medium opacity-70">
-              通过 DM 频道与{" "}
-              <span className="font-black">{detail.config.name}</span> 对话：
-            </p>
-            {dmChannel ? (
-              <button
-                onClick={() => navigate(`/channel/${dmChannel.id}`)}
-                className="thick-border px-6 py-3 font-black uppercase tracking-wider text-sm
-                  bg-send-bg comic-shadow active:translate-x-0.5 active:translate-y-0.5
-                  active:shadow-none"
-              >
-                OPEN DM CHANNEL #{dmChannel.name}
-              </button>
-            ) : (
-              <div className="flex flex-col gap-3">
-                <p className="text-sm opacity-50">
-                  还没有与此 Agent 的 DM 频道。
-                </p>
-                <button
-                  onClick={() => navigate("/")}
-                  className="thick-border px-6 py-3 font-black uppercase tracking-wider text-sm
-                    hover:bg-black/5"
-                >
-                  ← CREATE DM FROM SIDEBAR
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+      {tab === "chat" ? (
+        <div className="flex-1 flex flex-col min-h-0">
+          {msgsLoading ? (
+            <div className="flex-1 flex items-center justify-center text-sm opacity-50">
+              加载消息...
+            </div>
+          ) : (
+            <MessageList messages={messages} />
+          )}
+          <MessageInput
+            channelName={detail.config.name}
+            members={[]}
+            onSend={handleSend}
+          />
+        </div>
+      ) : (
+        <div className="flex-1 overflow-y-auto min-h-0">
+          {tab === "config" && (
+            <AgentConfigEditor agent={detail} onSaved={fetchDetail} />
+          )}
 
-        {tab === "config" && (
-          <AgentConfigEditor agent={detail} onSaved={fetchDetail} />
-        )}
+          {tab === "instructions" && (
+            <AgentInstructionsEditor agentName={detail.dirName} />
+          )}
 
-        {tab === "instructions" && (
-          <AgentInstructionsEditor agentName={detail.dirName} />
-        )}
-
-        {tab === "memory" && (
-          <div className="h-full">
-            <AgentMemoryManager agentName={detail.dirName} />
-          </div>
-        )}
-      </div>
+          {tab === "memory" && (
+            <div className="h-full">
+              <AgentMemoryManager agentName={detail.dirName} />
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

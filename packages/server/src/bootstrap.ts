@@ -121,19 +121,6 @@ async function ensureDefaultChannels(
     });
     console.log("[bootstrap] 已创建默认频道 #all");
   }
-
-  for (const name of agentNames) {
-    const dmName = `DM:${name}`;
-    if (!existingNames.has(dmName)) {
-      await store.create({
-        name: dmName,
-        type: "dm",
-        members: ["user", name],
-        dmAgent: name,
-      });
-      console.log(`[bootstrap] 已创建 DM 频道 ${dmName}`);
-    }
-  }
 }
 
 // ---------------------------------------------------------------------------

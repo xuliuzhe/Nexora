@@ -81,7 +81,7 @@ async function start() {
 
     realApp.route(
       "/api/agents",
-      createAgentRoutes({ agentsDir: deps.agentsDir }),
+      createAgentRoutes({ agentsDir: deps.agentsDir, channelStore: deps.channelStore }),
     );
 
     realApp.route(

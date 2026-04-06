@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useApp } from "../../App";
 import { useThreads } from "../../hooks/useThreads";
-import { AgentAvatar } from "../chat/AgentAvatar";
 import { CreateAgentModal } from "../modals/CreateAgentModal";
 import { CreateChannelModal } from "../modals/CreateChannelModal";
 import { SidebarFooter } from "./SidebarFooter";
@@ -27,7 +26,6 @@ export function Sidebar() {
   const navigate = useNavigate();
 
   const [channelsOpen, setChannelsOpen] = useState(true);
-  const [dmsOpen, setDmsOpen] = useState(true);
   const [threadsOpen, setThreadsOpen] = useState(false);
   const [agentsOpen, setAgentsOpen] = useState(true);
   const [humansOpen, setHumansOpen] = useState(true);
@@ -38,7 +36,6 @@ export function Sidebar() {
   useEffect(() => onWS(threadsWS), [onWS, threadsWS]);
 
   const regularChannels = channels.filter((c) => c.type === "channel");
-  const dmChannels = channels.filter((c) => c.type === "dm");
 
   return (
     <aside className="w-[260px] shrink-0 bg-sidebar-bg thick-border-r flex flex-col h-full z-40">
@@ -89,37 +86,6 @@ export function Sidebar() {
             );
           })}
         </SidebarSection>
-
-        {/* DMs */}
-        {dmChannels.length > 0 && (
-          <SidebarSection
-            title="Direct Messages"
-            count={dmChannels.length}
-            open={dmsOpen}
-            onToggle={() => setDmsOpen(!dmsOpen)}
-          >
-            {dmChannels.map((ch) => {
-              const isActive = ch.id === channelId;
-              const agentName =
-                ch.members.find((m) => m !== "user") ??
-                ch.name;
-              return (
-                <button
-                  key={ch.id}
-                  onClick={() => navigate(`/channel/${ch.id}`)}
-                  className={`w-full text-left px-4 py-1 flex items-center gap-2 ${
-                    isActive
-                      ? "bg-active-pink text-white font-bold thick-border-y"
-                      : "hover:bg-black/5 font-medium"
-                  }`}
-                >
-                  <AgentAvatar name={agentName} size={20} />
-                  <span className="truncate text-sm">{agentName}</span>
-                </button>
-              );
-            })}
-          </SidebarSection>
-        )}
 
         {/* Threads */}
         <SidebarSection

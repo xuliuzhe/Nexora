@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { stringify as toYaml } from "yaml";
 import { CreateAgentSchema, UpdateAgentSchema, AgentConfigSchema } from "@nexora/shared";
 import { listAgents, loadAgent } from "../agent/loader.js";
+import type { ChannelStore } from "../storage/channel.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -13,6 +14,7 @@ import { listAgents, loadAgent } from "../agent/loader.js";
 
 export interface AgentRouteDeps {
   agentsDir: string;
+  channelStore: ChannelStore;
 }
 
 // ---------------------------------------------------------------------------
@@ -228,6 +230,33 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
     } catch {
       return c.json({ error: "File not found" }, 404);
     }
+  });
+
+  // -------------------------------------------------------------------------
+  // POST /:name/ensure-dm — ensure a DM channel exists for this agent
+  // -------------------------------------------------------------------------
+  app.post("/:name/ensure-dm", async (c) => {
+    const name = c.req.param("name");
+
+    const existing = await listAgents(deps.agentsDir);
+    if (!existing.includes(name)) {
+      return c.json({ error: `Agent '${name}' not found` }, 404);
+    }
+
+    const channels = await deps.channelStore.list();
+    const dm = channels.find((ch) => ch.type === "dm" && ch.dmAgent === name);
+
+    if (dm) {
+      return c.json({ channelId: dm.id });
+    }
+
+    const created = await deps.channelStore.create({
+      name: `DM:${name}`,
+      type: "dm",
+      members: ["user", name],
+      dmAgent: name,
+    });
+    return c.json({ channelId: created.id }, 201);
   });
 
   return app;
