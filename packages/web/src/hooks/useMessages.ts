@@ -47,7 +47,10 @@ export function useMessages(channelId: string | undefined) {
         content,
         asTask,
       });
-      setMessages((prev) => [...prev, msg]);
+      setMessages((prev) => {
+        if (prev.some((m) => m.id === msg.id)) return prev;
+        return [...prev, msg];
+      });
       return msg;
     },
     [channelId],
