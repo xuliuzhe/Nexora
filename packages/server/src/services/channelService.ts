@@ -221,7 +221,13 @@ export class ChannelService {
       ? await this.deps.channelStore.getThreadMessages(channelId, opts.threadId)
       : await this.deps.channelStore.getMainMessages(channelId, { limit: 50 });
 
-    const prompt = buildPromptFromMessages(recentMessages, agentName);
+    let prompt = buildPromptFromMessages(recentMessages, agentName);
+
+    // On the final round, inject conclusion directive
+    const depth = opts.chainDepth ?? 0;
+    if (depth >= ChannelService.MAX_CHAIN_DEPTH - 1) {
+      prompt += "\n\n[系统提示：这是本轮讨论的最后一轮，请总结讨论要点，给出明确结论和下一步行动建议。不要再 @其他人继续讨论。]";
+    }
 
     console.log(`[channel-service] SDK query for ${agentName}, model=${modelId}`);
     broadcast({ type: "agent_status", agentName, status: "busy" });
