@@ -1,9 +1,21 @@
 import { query } from "@anthropic-ai/claude-agent-sdk"
 import type { SDKMessage, Options, AgentDefinition } from "@anthropic-ai/claude-agent-sdk"
+import { z } from "zod"
 
 // ---------------------------------------------------------------------------
-// Types
+// Types & Validation
 // ---------------------------------------------------------------------------
+
+export const AgentQueryParamsSchema = z.object({
+  prompt: z.string().min(1, "prompt cannot be empty"),
+  agentName: z.string().min(1, "agentName cannot be empty"),
+  systemPrompt: z.string(),
+  model: z.string().optional(),
+  cwd: z.string().optional(),
+  maxTurns: z.number().int().min(1).max(100).optional(),
+  tools: z.array(z.string()).optional(),
+  permissionMode: z.enum(["default", "acceptEdits", "bypassPermissions"]).optional(),
+})
 
 export interface AgentQueryParams {
   prompt: string
@@ -44,7 +56,10 @@ function extractText(msg: SDKMessage): string {
 // ---------------------------------------------------------------------------
 
 export async function runAgentQuery(params: AgentQueryParams): Promise<AgentQueryResult> {
-  const { prompt, agentName, systemPrompt, model, cwd, maxTurns, tools, permissionMode } = params
+  // Validate input parameters
+  const validated = AgentQueryParamsSchema.parse(params)
+
+  const { prompt, agentName, systemPrompt, model, cwd, maxTurns, tools, permissionMode } = validated
 
   // Build agent definition
   const agentDef: AgentDefinition = {

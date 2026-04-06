@@ -70,23 +70,43 @@ export class TaskPlanner {
     mentions: string[],
     asTask: boolean,
     agents: MentionedAgent[],
+    allAgents?: MentionedAgent[],
   ): Promise<PlanResult | null> {
-    const detection = this.quickDetect(content, mentions.length, asTask)
+    // Resolve implicit agent references in content (e.g. "叫老王审查" → architect)
+    const resolvedMentions = [...mentions]
+    const resolvedAgents = [...agents]
+    if (allAgents) {
+      for (const a of allAgents) {
+        if (resolvedMentions.includes(a.dirName)) continue
+        // Check full displayName, dirName, or short name (last 1-3 chars of displayName)
+        const shortName = a.displayName.replace(/^[^\u4e00-\u9fff]*/, "").slice(-2)
+        if (
+          content.includes(a.displayName) ||
+          content.includes(a.dirName) ||
+          (shortName.length >= 2 && content.includes(shortName))
+        ) {
+          resolvedMentions.push(a.dirName)
+          resolvedAgents.push(a)
+        }
+      }
+    }
+
+    const detection = this.quickDetect(content, resolvedMentions.length, asTask)
 
     if (detection === "no") return null
 
     if (detection === "yes") {
-      return this.ruleBasedPlan(channelId, content, mentions, agents)
+      return this.ruleBasedPlan(channelId, content, resolvedMentions, resolvedAgents)
     }
 
     // "maybe" → 尝试 LLM，失败则降级为规则
     if (this.llmSettings) {
-      const llmResult = await this.llmPlan(channelId, content, mentions, agents)
+      const llmResult = await this.llmPlan(channelId, content, resolvedMentions, resolvedAgents)
       if (llmResult) return llmResult
     }
 
     // LLM 不可用或返回 null → 并行任务
-    return this.ruleBasedPlan(channelId, content, mentions, agents)
+    return this.ruleBasedPlan(channelId, content, resolvedMentions, resolvedAgents)
   }
 
   /**

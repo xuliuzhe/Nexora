@@ -133,5 +133,26 @@ describe("TaskPlanner", () => {
       const stored = await taskStore.list(channelId)
       expect(stored).toHaveLength(2)
     })
+
+    it("resolves implicit agent references from content", async () => {
+      // Only @programmer is explicit, but "老王" in content → architect
+      const result = await planner.plan(
+        channelId,
+        "@programmer 看看代码质量，完了叫老王审查下",
+        ["programmer"],
+        false,
+        [{ dirName: "programmer", displayName: "程序员小张" }],
+        agents, // allAgents includes architect
+      )
+
+      expect(result).not.toBeNull()
+      expect(result!.tasks).toHaveLength(2)
+
+      const [task1, task2] = result!.tasks
+      expect(task1.assignee).toBe("programmer")
+      expect(task1.dependsOn).toEqual([])
+      expect(task2.assignee).toBe("architect")
+      expect(task2.dependsOn).toEqual([task1.id])
+    })
   })
 })

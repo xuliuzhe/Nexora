@@ -46,6 +46,27 @@ function buildPromptFromMessages(
     .join("\n\n");
 }
 
+/** Get tools by agent type with task mode override. */
+function getToolsByAgentName(agentName: string, isTask: boolean): string[] {
+  // Agent-specific tool configurations
+  const toolMap: Record<string, string[]> = {
+    'architect': ["Read", "Glob", "Grep"],
+    'programmer': ["Read", "Edit", "Write", "Bash", "Glob", "Grep"],
+    'reviewer': ["Read", "Glob", "Grep"],
+  };
+
+  const agentTools = toolMap[agentName];
+
+  // For unknown agents in task mode, grant full tools; otherwise read-only
+  if (!agentTools) {
+    return isTask
+      ? ["Read", "Edit", "Write", "Bash", "Glob", "Grep"]
+      : ["Read", "Glob", "Grep"];
+  }
+
+  return agentTools;
+}
+
 // ---------------------------------------------------------------------------
 // ChannelService
 // ---------------------------------------------------------------------------
@@ -92,7 +113,7 @@ export class ChannelService {
         mentions.includes(a.dirName),
       );
       const planResult = await this.taskPlanner.plan(
-        channelId, content, mentions, asTask ?? false, mentionedAgents,
+        channelId, content, mentions, asTask ?? false, mentionedAgents, agentMappings,
       );
       if (planResult && planResult.tasks.length > 0) {
         const taskList = planResult.tasks
@@ -204,18 +225,15 @@ export class ChannelService {
     broadcast({ type: "agent_status", agentName, status: "busy" });
 
     try {
-      // Determine tools: tasks get full tools, chat gets limited set
-      const isTaskExecution = !!opts.task;
-      const tools = isTaskExecution
-        ? ["Read", "Edit", "Write", "Bash", "Glob", "Grep"]
-        : ["Read", "Glob", "Grep"];
+      // Determine tools by agent type, with fallback to limited set for unknown agents
+      const tools = getToolsByAgentName(agentName, !!opts.task);
 
       const result = await runAgentQuery({
         prompt,
         agentName,
         systemPrompt,
         model: modelId,
-        maxTurns: isTaskExecution ? 30 : 5,
+        maxTurns: opts.task ? 30 : 5,
         tools,
       });
 
