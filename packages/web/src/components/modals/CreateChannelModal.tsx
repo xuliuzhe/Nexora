@@ -127,7 +127,9 @@ export function CreateChannelModal({ agents, onClose, onCreated }: CreateChannel
                   />
                   <div
                     className={`w-2 h-2 border border-black ${
-                      agent.status === "busy" ? "bg-yellow-400" : "bg-green-400"
+                      agent.status === "busy"
+                        ? "bg-orange-400 animate-pulse"
+                        : "bg-green-400"
                     }`}
                   />
                   <span className="text-sm font-medium">{agent.name}</span>

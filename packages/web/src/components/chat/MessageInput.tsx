@@ -3,28 +3,31 @@ import { useRef, useState } from "react";
 interface MessageInputProps {
   channelName: string;
   members?: string[];
+  memberDisplayNames?: Record<string, string>;
   onSend: (content: string, asTask: boolean) => void;
 }
 
-export function MessageInput({ channelName, members = [], onSend }: MessageInputProps) {
+export function MessageInput({ channelName, members = [], memberDisplayNames = {}, onSend }: MessageInputProps) {
   const [content, setContent] = useState("");
   const [asTask, setAsTask] = useState(false);
   const [showMentions, setShowMentions] = useState(false);
   const [mentionFilter, setMentionFilter] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const filteredMembers = members.filter((m) =>
-    m.toLowerCase().includes(mentionFilter.toLowerCase()),
-  );
+  const filteredMembers = members.filter((m) => {
+    const q = mentionFilter.toLowerCase();
+    const display = (memberDisplayNames[m] ?? m).toLowerCase();
+    return m.toLowerCase().includes(q) || display.includes(q);
+  });
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     const val = e.target.value;
     setContent(val);
 
-    // Detect @ mentions
+    // Detect @ mentions (supports CJK characters)
     const cursorPos = e.target.selectionStart ?? val.length;
     const textBeforeCursor = val.slice(0, cursorPos);
-    const atMatch = textBeforeCursor.match(/@(\w*)$/);
+    const atMatch = textBeforeCursor.match(/@([^\s]*)$/);
     if (atMatch) {
       setMentionFilter(atMatch[1]);
       setShowMentions(true);
@@ -35,17 +38,18 @@ export function MessageInput({ channelName, members = [], onSend }: MessageInput
   }
 
   function insertMention(memberName: string) {
+    const displayName = memberDisplayNames[memberName] ?? memberName;
     const cursorPos = inputRef.current?.selectionStart ?? content.length;
     const textBeforeCursor = content.slice(0, cursorPos);
     const atIdx = textBeforeCursor.lastIndexOf("@");
-    const newContent = `${content.slice(0, atIdx)}@${memberName} ${content.slice(cursorPos)}`;
+    const newContent = `${content.slice(0, atIdx)}@${displayName} ${content.slice(cursorPos)}`;
     setContent(newContent);
     setShowMentions(false);
     setMentionFilter("");
     // Restore focus
     setTimeout(() => {
       inputRef.current?.focus();
-      const newPos = atIdx + memberName.length + 2;
+      const newPos = atIdx + displayName.length + 2;
       inputRef.current?.setSelectionRange(newPos, newPos);
     }, 0);
   }
@@ -86,7 +90,7 @@ export function MessageInput({ channelName, members = [], onSend }: MessageInput
               className="w-full text-left px-3 py-1.5 text-sm font-medium hover:bg-black/5 flex items-center gap-2"
             >
               <span className="text-xs opacity-50">@</span>
-              {member}
+              {memberDisplayNames[member] ?? member}
             </button>
           ))}
         </div>

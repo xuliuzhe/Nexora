@@ -6,7 +6,12 @@ export interface ThreadSummary {
   parentMessage: {
     id: string;
     content: string;
-    author: { type: "user" | "agent" | "system"; name: string };
+    author: {
+      type: "user" | "agent" | "system";
+      name: string;
+      displayName?: string;
+      description?: string;
+    };
     createdAt: string;
   };
   channelId: string;

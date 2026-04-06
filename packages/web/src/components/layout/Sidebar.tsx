@@ -132,7 +132,9 @@ export function Sidebar() {
               >
                 <div
                   className={`w-2.5 h-2.5 border border-black ${
-                    agent.status === "busy" ? "bg-yellow-400" : "bg-green-400"
+                    agent.status === "busy"
+                      ? "bg-orange-400 animate-pulse"
+                      : "bg-green-400"
                   }`}
                 />
                 <span className="font-medium truncate">{agent.name}</span>

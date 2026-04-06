@@ -7,8 +7,9 @@ export function toMessageData(msg: Message): MessageData {
   const author = msg.author ?? (raw.sender as Message["author"]);
   const base = {
     id: msg.id,
-    author: author?.name ?? "unknown",
+    author: author?.displayName ?? author?.name ?? "unknown",
     authorType: author?.type,
+    authorDescription: author?.description,
     time: new Date(msg.createdAt).toLocaleTimeString("zh-CN", {
       hour: "2-digit",
       minute: "2-digit",

@@ -33,7 +33,7 @@ const tabs: { key: Tab; label: string }[] = [
 
 export function AgentPage() {
   const { agentName } = useParams<{ agentName: string }>();
-  const { onWS } = useApp();
+  const { onWS, agents } = useApp();
   const [detail, setDetail] = useState<AgentDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<Tab>("chat");
@@ -101,11 +101,17 @@ export function AgentPage() {
 
   const messages = rawMessages.map(toMessageData);
 
+  const agentStatus = agents.find((a) => a.dirName === agentName)?.status ?? "idle";
+
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
       {/* Header */}
       <div className="thick-border-b px-6 py-4 flex items-center gap-4 shrink-0">
-        <div className="w-3 h-3 border border-black bg-green-400" />
+        <div
+          className={`w-3 h-3 border border-black ${
+            agentStatus === "busy" ? "bg-orange-400 animate-pulse" : "bg-green-400"
+          }`}
+        />
         <h1 className="font-black text-xl uppercase tracking-tight">
           {detail.config.name}
         </h1>

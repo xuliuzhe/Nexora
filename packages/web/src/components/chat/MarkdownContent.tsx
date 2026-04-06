@@ -51,7 +51,9 @@ const components: Components = {
   },
   tr({ children }) {
     return (
-      <tr className="border-b-2 border-black last:border-b-0 bg-white">{children}</tr>
+      <tr className="border-b-2 border-black last:border-b-0 bg-white hover:bg-highlight-yellow/50 transition-colors">
+        {children}
+      </tr>
     );
   },
   td({ children }) {

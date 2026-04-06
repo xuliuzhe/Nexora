@@ -73,6 +73,10 @@
   --color-send-bg: #FFE5F0;
   --color-avatar-purple: #C9B1FF;
   --color-highlight-yellow: #FFF4B0;
+  --color-msg-bg: #FDE8D0;
+  --color-msg-bg-hover: #FAD9B5;
+  --color-msg-user-bg: #F0DDE6;
+  --color-msg-user-bg-hover: #E8CDD9;
 
   /* === Border === */
   --border-width-thick: 2.5px;

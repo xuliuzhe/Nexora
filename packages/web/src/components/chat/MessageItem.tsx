@@ -7,6 +7,7 @@ export interface MessageData {
   author: string;
   authorType?: "user" | "agent" | "system";
   authorRole?: string;
+  authorDescription?: string;
   avatar?: string;
   time: string;
   content: string;
@@ -60,18 +61,24 @@ export function MessageItem({ message, onOpenThread }: MessageItemProps) {
   }
 
   // Text message (default)
-  const roleBadgeColor =
-    message.authorRole === "ENGINEER"
-      ? "bg-tertiary-container"
-      : message.authorRole === "PRODUCT"
-        ? "bg-primary-container"
-        : "bg-surface-container-high";
+  const isAgent = message.authorType === "agent";
+  const isUser = message.authorType === "user";
+
+  const cardClass = isAgent
+    ? "bg-msg-bg hover:bg-msg-bg-hover thick-border comic-shadow border-l-[5px] border-l-sidebar-bg transition-colors"
+    : isUser
+      ? "bg-msg-user-bg hover:bg-msg-user-bg-hover thick-border transition-colors"
+      : "bg-msg-bg hover:bg-msg-bg-hover thick-border transition-colors";
 
   return (
-    <div className="p-4 bg-white thick-border space-y-3">
+    <div className={`p-4 space-y-2 ${cardClass}`}>
       {/* Author Header */}
-      <div className="flex items-start gap-3">
-        <div className="w-8 h-8 bg-black shrink-0 overflow-hidden">
+      <div className="flex items-center gap-2.5">
+        <div
+          className={`w-7 h-7 shrink-0 overflow-hidden thick-border ${
+            isAgent ? "bg-sidebar-bg" : isUser ? "bg-active-pink" : "bg-black"
+          }`}
+        >
           {message.avatar ? (
             <img
               src={message.avatar}
@@ -79,34 +86,36 @@ export function MessageItem({ message, onOpenThread }: MessageItemProps) {
               className="w-full h-full object-cover"
             />
           ) : (
-            <div className="w-full h-full flex items-center justify-center text-white text-[10px] font-black">
+            <div
+              className={`w-full h-full flex items-center justify-center text-[10px] font-black ${
+                isUser ? "text-white" : "text-black"
+              }`}
+            >
               {message.author.slice(0, 2)}
             </div>
           )}
         </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-black text-sm uppercase">
-              {message.author}
-            </span>
-            {message.authorRole && (
-              <span
-                className={`text-[10px] px-2 border border-black font-bold ${roleBadgeColor}`}
-              >
-                {message.authorRole}
-              </span>
-            )}
-            <span className="text-xs text-on-surface-variant font-bold">
-              {message.time}
-            </span>
-          </div>
-          <MarkdownContent content={message.content} />
-        </div>
+        <span className="font-headline font-black text-sm uppercase tracking-tight">
+          {message.author}
+        </span>
+        {message.authorDescription && (
+          <span className="text-[10px] opacity-50 font-bold truncate">
+            {message.authorDescription}
+          </span>
+        )}
+        <span className="text-[10px] opacity-40 font-bold ml-auto shrink-0">
+          {message.time}
+        </span>
+      </div>
+
+      {/* Content */}
+      <div className="pl-[38px]">
+        <MarkdownContent content={message.content} />
       </div>
 
       {/* Code Block */}
       {message.codeBlock && (
-        <div className="bg-code-bg text-white p-3 font-mono text-[11px] leading-relaxed thick-border relative group">
+        <div className="ml-[38px] bg-code-bg text-white p-3 font-mono text-[11px] leading-relaxed thick-border relative group">
           <div className="absolute right-2 top-2 opacity-0 group-hover:opacity-100 transition-opacity">
             <button className="bg-zinc-800 border border-zinc-700 px-2 py-1 text-[9px] uppercase font-bold text-white">
               Copy
@@ -119,7 +128,7 @@ export function MessageItem({ message, onOpenThread }: MessageItemProps) {
 
       {/* Data Table */}
       {message.table && (
-        <div className="overflow-hidden thick-border">
+        <div className="ml-[38px] overflow-hidden thick-border">
           <table className="w-full text-xs font-bold">
             <thead>
               <tr className="bg-cyan-accent border-b-2 border-black">
@@ -132,7 +141,10 @@ export function MessageItem({ message, onOpenThread }: MessageItemProps) {
             </thead>
             <tbody>
               {message.table.rows.map((row, i) => (
-                <tr key={i} className="border-b-2 border-black last:border-b-0 bg-white">
+                <tr
+                  key={i}
+                  className="border-b-2 border-black last:border-b-0 bg-white hover:bg-highlight-yellow/50 transition-colors"
+                >
                   {row.map((cell, j) => (
                     <td key={j} className="p-2 thick-border-r last:border-r-0">
                       {cell}
@@ -147,7 +159,7 @@ export function MessageItem({ message, onOpenThread }: MessageItemProps) {
 
       {/* List Items */}
       {message.listItems && (
-        <div className="text-[12px] space-y-1 pl-11">
+        <div className="text-[12px] space-y-1 pl-[38px]">
           <ul className="list-disc list-inside pl-2 space-y-1">
             {message.listItems.map((item, i) => (
               <li key={i}>{item}</li>
@@ -158,10 +170,10 @@ export function MessageItem({ message, onOpenThread }: MessageItemProps) {
 
       {/* Thread Reply Button */}
       {onOpenThread && (
-        <div className="flex items-center gap-3 pt-1">
+        <div className="flex items-center gap-3 pl-[38px] pt-1">
           <button
             onClick={() => onOpenThread(message.id)}
-            className="flex items-center gap-1 text-[11px] font-bold text-on-surface-variant hover:text-black"
+            className="flex items-center gap-1 text-[11px] font-bold opacity-40 hover:opacity-100 transition-opacity"
           >
             <span className="material-symbols-outlined text-sm">forum</span>
             Reply

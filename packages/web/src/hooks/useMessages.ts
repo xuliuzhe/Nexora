@@ -6,7 +6,12 @@ export interface Message {
   id: string;
   channelId: string;
   threadId?: string;
-  author: { type: "user" | "agent" | "system"; name: string };
+  author: {
+    type: "user" | "agent" | "system";
+    name: string;
+    displayName?: string;
+    description?: string;
+  };
   content: string;
   messageType: "text" | "handoff" | "summary" | "system";
   mentions: string[];

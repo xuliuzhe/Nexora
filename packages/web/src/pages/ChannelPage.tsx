@@ -118,6 +118,7 @@ export function ChannelPage() {
           <MessageInput
             channelName={activeChannel.name}
             members={activeChannel.members.filter((m) => m !== "user")}
+            memberDisplayNames={Object.fromEntries(agents.map((a) => [a.dirName, a.name]))}
             onSend={handleSend}
           />
         </div>
@@ -139,29 +140,47 @@ export function ChannelPage() {
             onSendReply={sendReply}
           >
             {/* Thread Root */}
-            <div className="p-3 bg-white thick-border space-y-2">
-              <div className="flex items-start gap-2">
-                <div className="w-6 h-6 bg-black shrink-0 flex items-center justify-center">
-                  <span className="text-white text-[8px] font-black">
-                    {threadParent.author.name.slice(0, 2)}
+            <div
+              className={`p-3 space-y-2 ${
+                threadParent.author.type === "agent"
+                  ? "bg-msg-bg thick-border comic-shadow border-l-[4px] border-l-sidebar-bg"
+                  : threadParent.author.type === "user"
+                    ? "bg-msg-user-bg thick-border"
+                    : "bg-msg-bg thick-border"
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                <div
+                  className={`w-6 h-6 shrink-0 thick-border flex items-center justify-center ${
+                    threadParent.author.type === "agent"
+                      ? "bg-sidebar-bg"
+                      : threadParent.author.type === "user"
+                        ? "bg-active-pink"
+                        : "bg-black"
+                  }`}
+                >
+                  <span
+                    className={`text-[8px] font-black ${
+                      threadParent.author.type === "user" ? "text-white" : "text-black"
+                    }`}
+                  >
+                    {(threadParent.author.displayName ?? threadParent.author.name).slice(0, 2)}
                   </span>
                 </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-black text-[11px]">
-                      {threadParent.author.name}
-                    </span>
-                    <span className="text-[9px] opacity-40">
-                      {new Date(threadParent.createdAt).toLocaleTimeString("zh-CN", {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </span>
-                  </div>
-                  <p className="text-[11px] mt-1 whitespace-pre-wrap">
-                    {threadParent.content}
-                  </p>
-                </div>
+                <span className="font-headline font-black text-[11px] uppercase tracking-tight">
+                  {threadParent.author.displayName ?? threadParent.author.name}
+                </span>
+                <span className="text-[9px] opacity-40 ml-auto shrink-0">
+                  {new Date(threadParent.createdAt).toLocaleTimeString("zh-CN", {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </span>
+              </div>
+              <div className="pl-8">
+                <p className="text-[11px] whitespace-pre-wrap">
+                  {threadParent.content}
+                </p>
               </div>
             </div>
 
@@ -180,16 +199,13 @@ export function ChannelPage() {
             {replies.map((r) => (
               <ThreadMessage
                 key={r.id}
-                author={r.author.name}
+                author={r.author.displayName ?? r.author.name}
+                authorType={r.author.type}
                 time={new Date(r.createdAt).toLocaleTimeString("zh-CN", {
                   hour: "2-digit",
                   minute: "2-digit",
                 })}
                 content={r.content}
-                avatarBg={
-                  r.author.type === "user" ? "bg-avatar-purple" : "bg-black"
-                }
-                avatarIcon={r.author.type === "user" ? "person" : undefined}
               />
             ))}
           </ThreadPanel>
