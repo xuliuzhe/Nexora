@@ -225,8 +225,8 @@ export class ChannelService {
     broadcast({ type: "agent_status", agentName, status: "busy" });
 
     try {
-      // Determine tools by agent type, with fallback to limited set for unknown agents
-      const tools = getToolsByAgentName(agentName, !!opts.task);
+      // Use tools from agent config, fallback to getToolsByAgentName
+      const tools = agent.config.tools ?? getToolsByAgentName(agentName, !!opts.task);
 
       const result = await runAgentQuery({
         prompt,
@@ -267,8 +267,8 @@ export class ChannelService {
       broadcast({ type: "channel_message", channelId, message: reply });
       console.log(`[channel-service] Agent ${agentName} replied (${textContent.length} chars)`);
 
-      // Trigger @mentioned agents (only in non-task mode)
-      if (!opts.task && replyMentions.length > 0) {
+      // Trigger @mentioned agents in reply
+      if (replyMentions.length > 0) {
         const channel = await this.deps.channelStore.get(channelId);
         const memberSet = new Set(channel?.members ?? []);
         const mentionedAgents = replyMentions.filter(

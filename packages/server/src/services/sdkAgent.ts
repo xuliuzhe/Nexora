@@ -86,6 +86,7 @@ export async function runAgentQuery(params: AgentQueryParams): Promise<AgentQuer
   console.log(`[sdk-agent] Starting query for ${agentName}, model=${model ?? "default"}`)
 
   const textParts: string[] = []
+  let lastAssistantText = ""
   let sessionId: string | undefined
 
   try {
@@ -98,14 +99,18 @@ export async function runAgentQuery(params: AgentQueryParams): Promise<AgentQuer
       }
 
       const text = extractText(msg)
-      if (text) textParts.push(text)
+      if (text) {
+        // Only keep the last assistant message as final reply
+        // Earlier messages are intermediate tool-loop outputs
+        lastAssistantText = text
+      }
     }
   } catch (err) {
     console.error(`[sdk-agent] Query failed for ${agentName}:`, err)
     throw err
   }
 
-  const result = textParts.join("\n").trim()
+  const result = lastAssistantText.trim()
   console.log(`[sdk-agent] ${agentName} completed (${result.length} chars)`)
 
   return { text: result, sessionId }
