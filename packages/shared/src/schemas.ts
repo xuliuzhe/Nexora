@@ -9,6 +9,7 @@ export const AgentConfigSchema = z.object({
   description: z.string(),
   skills: z.array(z.string()).default([]),
   model: z.enum(["cheap", "standard", "expensive"]).default("cheap"),
+  tools: z.array(z.string()).optional(),
 })
 
 export const CreateAgentSchema = z.object({
@@ -21,12 +22,14 @@ export const CreateAgentSchema = z.object({
   description: z.string(),
   skills: z.array(z.string()).default([]),
   model: z.enum(["cheap", "standard", "expensive"]).default("cheap"),
+  tools: z.array(z.string()).optional(),
 })
 
 export const UpdateAgentSchema = z.object({
   description: z.string().optional(),
   skills: z.array(z.string()).optional(),
   model: z.enum(["cheap", "standard", "expensive"]).optional(),
+  tools: z.array(z.string()).optional(),
 })
 
 // ---------------------------------------------------------------------------

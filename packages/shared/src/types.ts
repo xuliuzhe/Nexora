@@ -4,6 +4,7 @@ export interface AgentConfig {
   description: string
   skills: string[]
   model: "cheap" | "standard" | "expensive"
+  tools?: string[]
 }
 
 export type AgentStatus = "idle" | "busy" | "online" | "offline"
@@ -24,6 +25,8 @@ export interface Channel {
 export interface MessageAuthor {
   type: "user" | "agent" | "system"
   name: string
+  displayName?: string
+  description?: string
 }
 
 export type MessageType = "text" | "handoff" | "summary" | "system"

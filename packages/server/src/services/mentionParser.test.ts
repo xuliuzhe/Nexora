@@ -2,15 +2,29 @@ import { describe, test, expect } from "bun:test";
 import { parseMentions } from "./mentionParser";
 
 describe("parseMentions", () => {
-  const agents = ["code-assistant", "reviewer", "planner"];
+  const agents = [
+    { dirName: "code-assistant", displayName: "代码助手" },
+    { dirName: "reviewer", displayName: "审查员老王" },
+    { dirName: "planner", displayName: "规划师" },
+  ];
 
-  test("extracts known agent names from @mentions", () => {
+  test("matches by dirName", () => {
     const result = parseMentions("@code-assistant please review this", agents);
+    expect(result).toEqual(["code-assistant"]);
+  });
+
+  test("matches by displayName", () => {
+    const result = parseMentions("@代码助手 请帮忙看下", agents);
     expect(result).toEqual(["code-assistant"]);
   });
 
   test("extracts multiple mentions", () => {
     const result = parseMentions("@code-assistant and @reviewer look at this", agents);
+    expect(result).toEqual(["code-assistant", "reviewer"]);
+  });
+
+  test("mixes dirName and displayName mentions", () => {
+    const result = parseMentions("@代码助手 @reviewer 你们看看", agents);
     expect(result).toEqual(["code-assistant", "reviewer"]);
   });
 
@@ -30,7 +44,7 @@ describe("parseMentions", () => {
   });
 
   test("deduplicates repeated mentions", () => {
-    const result = parseMentions("@code-assistant and @code-assistant again", agents);
+    const result = parseMentions("@code-assistant and @代码助手 again", agents);
     expect(result).toEqual(["code-assistant"]);
   });
 });

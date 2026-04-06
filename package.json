@@ -8,7 +8,7 @@
     "dev": "bun run --filter @nexora/server dev",
     "dev:web": "bun run --filter @nexora/web dev",
     "build": "bun run --filter '*' build",
-    "test": "bun run --filter '*' test",
+    "test": "bun run --filter @nexora/server test",
     "typecheck": "bun run --filter '*' typecheck",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",

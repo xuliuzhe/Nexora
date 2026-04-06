@@ -17,6 +17,7 @@ function makeAgent(overrides?: Partial<LoadedAgent>): LoadedAgent {
     },
     instructions: "",
     memory: "",
+    memoryDir: "/agents/test-agent/memory",
     ...overrides,
   }
 }
@@ -33,6 +34,14 @@ describe("buildSystemPrompt", () => {
     expect(result).toContain("A test agent for unit testing")
   })
 
+  it("always includes Output Format section", () => {
+    const agent = makeAgent()
+    const result = buildSystemPrompt(agent, {})
+    expect(result).toContain("## Output Format")
+    expect(result).toContain("像同事在群里说话")
+    expect(result).toContain("代码标注 `file:line`")
+  })
+
   it("includes Instructions section when AGENT.md has content", () => {
     const agent = makeAgent({ instructions: "Follow these steps carefully." })
     const result = buildSystemPrompt(agent, {})
@@ -46,17 +55,19 @@ describe("buildSystemPrompt", () => {
     expect(result).not.toContain("## Instructions")
   })
 
-  it("includes Memory section when memory file has content", () => {
+  it("includes Memory section with file path when memory has content", () => {
     const agent = makeAgent({ memory: "Remembered fact: bun is fast." })
     const result = buildSystemPrompt(agent, {})
     expect(result).toContain("## Memory")
+    expect(result).toContain("File: /agents/test-agent/memory/MEMORY.md")
     expect(result).toContain("Remembered fact: bun is fast.")
   })
 
-  it("omits Memory section when memory is empty", () => {
+  it("shows empty hint when memory is empty", () => {
     const agent = makeAgent({ memory: "" })
     const result = buildSystemPrompt(agent, {})
-    expect(result).not.toContain("## Memory")
+    expect(result).toContain("## Memory")
+    expect(result).toContain("use write_file to save learnings here")
   })
 
   it("includes Current Task section with title and description", () => {
@@ -117,7 +128,8 @@ describe("buildSystemPrompt", () => {
     const agent = makeAgent({ instructions: "   \n  ", memory: "\t" })
     const result = buildSystemPrompt(agent, {})
     expect(result).not.toContain("## Instructions")
-    expect(result).not.toContain("## Memory")
+    expect(result).toContain("## Memory")
+    expect(result).toContain("use write_file to save learnings here")
   })
 })
 

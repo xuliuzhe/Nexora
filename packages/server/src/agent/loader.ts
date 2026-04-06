@@ -1,5 +1,5 @@
 import { readdir, readFile } from "node:fs/promises"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import { parse as parseYaml } from "yaml"
 import { AgentConfigSchema } from "@nexora/shared"
 import type { AgentConfig } from "@nexora/shared"
@@ -9,6 +9,7 @@ export interface LoadedAgent {
   config: AgentConfig
   instructions: string // AGENT.md content
   memory: string // memory/MEMORY.md content
+  memoryDir: string // absolute path to memory/ directory
 }
 
 /**
@@ -42,7 +43,7 @@ export async function loadAgent(agentsDir: string, dirName: string): Promise<Loa
     // 文件不存在，使用空字符串
   }
 
-  return { dirName, config, instructions, memory }
+  return { dirName, config, instructions, memory, memoryDir: resolve(agentDir, "memory") }
 }
 
 /**

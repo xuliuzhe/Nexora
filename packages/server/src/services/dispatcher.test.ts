@@ -16,25 +16,36 @@ const idleMembers: MemberStatus[] = [
 // ---------------------------------------------------------------------------
 
 describe("dispatchMessage - rule: mention", () => {
-  it("returns target=mentioned and rule=mention when first mention is a member", () => {
+  it("returns single target when one mention is a member", () => {
     const result = dispatchMessage({
       content: "hey @agent-alice can you help?",
       mentions: ["agent-alice"],
       threadAgent: undefined,
       members: idleMembers,
     })
-    expect(result.target).toBe("agent-alice")
+    expect(result.targets).toEqual(["agent-alice"])
     expect(result.rule).toBe("mention")
   })
 
-  it("uses only the first mention, not later ones", () => {
+  it("returns all valid mentions as targets", () => {
     const result = dispatchMessage({
       content: "msg",
       mentions: ["agent-alice", "agent-bob"],
       threadAgent: undefined,
       members: idleMembers,
     })
-    expect(result.target).toBe("agent-alice")
+    expect(result.targets).toEqual(["agent-alice", "agent-bob"])
+    expect(result.rule).toBe("mention")
+  })
+
+  it("filters out non-member mentions", () => {
+    const result = dispatchMessage({
+      content: "msg",
+      mentions: ["agent-alice", "agent-unknown"],
+      threadAgent: undefined,
+      members: idleMembers,
+    })
+    expect(result.targets).toEqual(["agent-alice"])
     expect(result.rule).toBe("mention")
   })
 })
@@ -44,14 +55,14 @@ describe("dispatchMessage - rule: mention", () => {
 // ---------------------------------------------------------------------------
 
 describe("dispatchMessage - rule: not_member", () => {
-  it("returns target=null and rule=not_member when mention is unknown", () => {
+  it("returns empty targets when all mentions are unknown", () => {
     const result = dispatchMessage({
       content: "msg",
       mentions: ["agent-unknown"],
       threadAgent: undefined,
       members: idleMembers,
     })
-    expect(result.target).toBeNull()
+    expect(result.targets).toEqual([])
     expect(result.rule).toBe("not_member")
   })
 })
@@ -68,7 +79,7 @@ describe("dispatchMessage - rule: thread", () => {
       threadAgent: "agent-bob",
       members: idleMembers,
     })
-    expect(result.target).toBe("agent-bob")
+    expect(result.targets).toEqual(["agent-bob"])
     expect(result.rule).toBe("thread")
   })
 })
@@ -78,14 +89,14 @@ describe("dispatchMessage - rule: thread", () => {
 // ---------------------------------------------------------------------------
 
 describe("dispatchMessage - rule: no_members", () => {
-  it("returns target=null and rule=no_members when members list is empty", () => {
+  it("returns empty targets when members list is empty", () => {
     const result = dispatchMessage({
       content: "hello",
       mentions: [],
       threadAgent: undefined,
       members: [],
     })
-    expect(result.target).toBeNull()
+    expect(result.targets).toEqual([])
     expect(result.rule).toBe("no_members")
   })
 })
@@ -95,14 +106,14 @@ describe("dispatchMessage - rule: no_members", () => {
 // ---------------------------------------------------------------------------
 
 describe("dispatchMessage - rule: infer", () => {
-  it("returns target=null and rule=infer when no special conditions match", () => {
+  it("returns empty targets when no special conditions match", () => {
     const result = dispatchMessage({
       content: "I need some help",
       mentions: [],
       threadAgent: undefined,
       members: idleMembers,
     })
-    expect(result.target).toBeNull()
+    expect(result.targets).toEqual([])
     expect(result.rule).toBe("infer")
   })
 })

@@ -5,3 +5,7 @@ skills:
   - code-review
   - design-patterns
 model: expensive
+tools:
+  - Read
+  - Glob
+  - Grep

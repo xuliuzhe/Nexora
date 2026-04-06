@@ -17,7 +17,7 @@ export interface DispatchInput {
 export type DispatchRule = "mention" | "thread" | "infer" | "no_members" | "not_member"
 
 export interface DispatchResult {
-  target: string | null
+  targets: string[]
   rule: DispatchRule
 }
 
@@ -26,8 +26,8 @@ export interface DispatchResult {
 // ---------------------------------------------------------------------------
 
 /**
- * Routes a message to the appropriate agent target using priority rules:
- * 1. First mention is a known member → rule="mention"
+ * Routes a message to the appropriate agent target(s) using priority rules:
+ * 1. Mentions that are known members → rule="mention" (all valid mentions)
  * 2. First mention is NOT a known member → rule="not_member"
  * 3. Thread is active → rule="thread"
  * 4. No members available → rule="no_members"
@@ -39,25 +39,25 @@ export function dispatchMessage(input: DispatchInput): DispatchResult {
 
   // Rule 1 & 2: mention present
   if (mentions.length > 0) {
-    const first = mentions[0]
-    if (memberNames.has(first)) {
-      return { target: first, rule: "mention" }
+    const valid = mentions.filter((m) => memberNames.has(m))
+    if (valid.length > 0) {
+      return { targets: valid, rule: "mention" }
     }
-    return { target: null, rule: "not_member" }
+    return { targets: [], rule: "not_member" }
   }
 
   // Rule 3: active thread
   if (threadAgent !== undefined) {
-    return { target: threadAgent, rule: "thread" }
+    return { targets: [threadAgent], rule: "thread" }
   }
 
   // Rule 4: no members
   if (members.length === 0) {
-    return { target: null, rule: "no_members" }
+    return { targets: [], rule: "no_members" }
   }
 
   // Rule 5: needs LLM inference
-  return { target: null, rule: "infer" }
+  return { targets: [], rule: "infer" }
 }
 
 // ---------------------------------------------------------------------------

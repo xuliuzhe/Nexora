@@ -163,6 +163,7 @@ describe("TaskStore (v3)", () => {
 
   test("update 保留 id、channelId、createdAt 不变", async () => {
     const t = await store.create(channelId, { title: "保留字段", description: "desc" })
+    await new Promise((resolve) => setTimeout(resolve, 5))
     const updated = await store.update(channelId, t.id, { status: "done" })
     expect(updated.id).toBe(t.id)
     expect(updated.channelId).toBe(t.channelId)

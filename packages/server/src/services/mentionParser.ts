@@ -1,13 +1,22 @@
+export interface AgentNameMapping {
+  dirName: string
+  displayName: string
+}
+
 /**
  * Parse @mentions from message content.
- * Returns intersection of mentioned names and known agent names.
+ * Matches both dirName (@programmer) and displayName (@程序员小张).
+ * Returns dirNames for matched agents.
  */
-export function parseMentions(content: string, knownAgents: string[]): string[] {
-  const pattern = /@([\w-]+)/g;
-  const found = new Set<string>();
-  let match: RegExpExecArray | null;
-  while ((match = pattern.exec(content)) !== null) {
-    found.add(match[1]);
+export function parseMentions(content: string, agents: AgentNameMapping[]): string[] {
+  const results: string[] = []
+  for (const agent of agents) {
+    if (
+      content.includes(`@${agent.dirName}`) ||
+      content.includes(`@${agent.displayName}`)
+    ) {
+      results.push(agent.dirName)
+    }
   }
-  return knownAgents.filter((name) => found.has(name));
+  return results
 }
