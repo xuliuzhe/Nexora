@@ -9,6 +9,7 @@ import { shouldEscalate, validateTransition } from "./taskStateMachine"
 describe("validateTransition - valid transitions", () => {
   const validCases: [TaskStatus, TaskStatus][] = [
     ["todo", "executing"],
+    ["executing", "done"],
     ["executing", "verifying"],
     ["executing", "blocked"],
     ["verifying", "done"],
@@ -44,7 +45,6 @@ describe("validateTransition - invalid transitions", () => {
     ["done", "todo"],
     ["done", "verifying"],
     ["executing", "todo"],
-    ["executing", "done"],
     ["executing", "escalated"],
     ["verifying", "todo"],
     ["verifying", "executing"],
