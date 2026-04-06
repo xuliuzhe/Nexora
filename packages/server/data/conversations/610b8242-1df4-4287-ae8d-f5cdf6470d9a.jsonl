@@ -1,5 +1,0 @@
-{"_meta":true,"id":"610b8242-1df4-4287-ae8d-f5cdf6470d9a","title":"Test Chat","channel":"web","createdAt":"2026-04-03T04:18:26.018Z"}
-{"role":"user","content":"Hello"}
-{"role":"assistant","content":"[Echo] Hello"}
-{"role":"user","content":"你好"}
-{"role":"assistant","content":"你好！👋\n\n欢迎来到 Nexora AI 工作站！我是路由器，很高兴为你服务。\n\n我可以帮助你：\n- 💬 **闲聊和对话** - 随时聊天讨论各种话题\n- 🌐 **翻译** - 帮助你进行多语言翻译\n- 📚 **常识问答** - 回答你的知识类问题\n- 🛠️ **任务执行** - 根据需要分派给专门的 Agent 完成工作\n\n请告诉我你有什么需要帮助的吗？😊"}
