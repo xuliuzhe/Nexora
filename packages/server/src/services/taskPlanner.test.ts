@@ -72,8 +72,9 @@ describe("TaskPlanner", () => {
       const result = await planner.plan(
         channelId,
         "@程序员小张 修复 updateV6，完了叫老王审查",
-        ["programmer", "architect"],
+        ["programmer"],
         false,
+        [agents[0]],
         agents,
       )
 
@@ -134,24 +135,47 @@ describe("TaskPlanner", () => {
       expect(stored).toHaveLength(2)
     })
 
-    it("resolves implicit agent references from content", async () => {
-      // Only @programmer is explicit, but "老王" in content → architect
+    it("resolves implicit agent references as downstream tasks", async () => {
       const result = await planner.plan(
         channelId,
         "@programmer 看看代码质量，完了叫老王审查下",
         ["programmer"],
         false,
         [{ dirName: "programmer", displayName: "程序员小张" }],
-        agents, // allAgents includes architect
+        agents,
       )
 
       expect(result).not.toBeNull()
       expect(result!.tasks).toHaveLength(2)
 
       const [task1, task2] = result!.tasks
+      // Explicit @mention runs first
       expect(task1.assignee).toBe("programmer")
       expect(task1.dependsOn).toEqual([])
+      // Implicit reference depends on explicit
       expect(task2.assignee).toBe("architect")
+      expect(task2.dependsOn).toEqual([task1.id])
+      expect(task2.title).toContain("后续任务")
+    })
+
+    it("@mentioned agent starts first, not the implicit one", async () => {
+      // "@architect 叫小张修复" → architect first, programmer second
+      const result = await planner.plan(
+        channelId,
+        "@architect 叫小张修复这个 bug",
+        ["architect"],
+        false,
+        [{ dirName: "architect", displayName: "架构师老王" }],
+        agents,
+      )
+
+      expect(result).not.toBeNull()
+      expect(result!.tasks).toHaveLength(2)
+
+      const [task1, task2] = result!.tasks
+      expect(task1.assignee).toBe("architect")
+      expect(task1.dependsOn).toEqual([])
+      expect(task2.assignee).toBe("programmer")
       expect(task2.dependsOn).toEqual([task1.id])
     })
   })

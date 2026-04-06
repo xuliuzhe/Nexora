@@ -73,55 +73,60 @@ export class TaskPlanner {
     allAgents?: MentionedAgent[],
   ): Promise<PlanResult | null> {
     // Resolve implicit agent references in content (e.g. "叫老王审查" → architect)
-    const resolvedMentions = [...mentions]
-    const resolvedAgents = [...agents]
+    const implicitMentions: string[] = []
+    const implicitAgents: MentionedAgent[] = []
     if (allAgents) {
       for (const a of allAgents) {
-        if (resolvedMentions.includes(a.dirName)) continue
-        // Check full displayName, dirName, or short name (last 1-3 chars of displayName)
+        if (mentions.includes(a.dirName)) continue
         const shortName = a.displayName.replace(/^[^\u4e00-\u9fff]*/, "").slice(-2)
         if (
           content.includes(a.displayName) ||
           content.includes(a.dirName) ||
           (shortName.length >= 2 && content.includes(shortName))
         ) {
-          resolvedMentions.push(a.dirName)
-          resolvedAgents.push(a)
+          implicitMentions.push(a.dirName)
+          implicitAgents.push(a)
         }
       }
     }
+
+    // Explicit @mentions first, implicit references after
+    const resolvedMentions = [...mentions, ...implicitMentions]
+    const resolvedAgents = [...agents, ...implicitAgents]
 
     const detection = this.quickDetect(content, resolvedMentions.length, asTask)
 
     if (detection === "no") return null
 
     if (detection === "yes") {
-      return this.ruleBasedPlan(channelId, content, resolvedMentions, resolvedAgents)
+      return this.ruleBasedPlan(
+        channelId, content, mentions, implicitMentions, resolvedAgents,
+      )
     }
 
-    // "maybe" → 尝试 LLM，失败则降级为规则
     if (this.llmSettings) {
       const llmResult = await this.llmPlan(channelId, content, resolvedMentions, resolvedAgents)
       if (llmResult) return llmResult
     }
 
-    // LLM 不可用或返回 null → 并行任务
-    return this.ruleBasedPlan(channelId, content, resolvedMentions, resolvedAgents)
+    return this.ruleBasedPlan(
+      channelId, content, mentions, implicitMentions, resolvedAgents,
+    )
   }
 
   /**
-   * 规则引擎：按 mention 顺序 + 链式关键词创建依赖链或并行任务。
+   * 规则引擎：显式 @mention 先执行，隐式引用作为下游依赖。
    */
   private async ruleBasedPlan(
     channelId: string,
     content: string,
-    mentions: string[],
+    explicitMentions: string[],
+    implicitMentions: string[],
     agents: MentionedAgent[],
   ): Promise<PlanResult> {
-    const hasChain = CHAIN_KEYWORDS.some((kw) => content.includes(kw))
     const agentMap = new Map(agents.map((a) => [a.dirName, a]))
 
-    // 提取任务描述（去掉 @mention）
+    // Clean description
     let description = content
     for (const agent of agents) {
       description = description
@@ -132,31 +137,28 @@ export class TaskPlanner {
 
     const tasks: Task[] = []
 
-    if (hasChain && mentions.length >= 2) {
-      // 链式任务：按 mention 出现顺序建依赖
-      for (let i = 0; i < mentions.length; i++) {
-        const agentName = mentions[i]
-        const agent = agentMap.get(agentName)
-        const title = i === 0
-          ? description || `${agent?.displayName ?? agentName} 的任务`
-          : `${agent?.displayName ?? agentName} 的后续任务`
+    // Phase 1: Explicit @mentions — these run first
+    // If multiple explicit mentions, they run in parallel (no deps between them)
+    for (const agentName of explicitMentions) {
+      const agent = agentMap.get(agentName)
+      const task = await this.taskStore.create(channelId, {
+        title: description || `${agent?.displayName ?? agentName} 的任务`,
+        description: content,
+        assignee: agentName,
+      })
+      tasks.push(task)
+    }
 
-        const task = await this.taskStore.create(channelId, {
-          title,
-          description: content,
-          assignee: agentName,
-          dependsOn: i > 0 ? [tasks[i - 1].id] : [],
-        })
-        tasks.push(task)
-      }
-    } else {
-      // 并行任务或单任务
-      for (const agentName of mentions) {
+    // Phase 2: Implicit references — these depend on all explicit tasks
+    if (implicitMentions.length > 0) {
+      const explicitTaskIds = tasks.map((t) => t.id)
+      for (const agentName of implicitMentions) {
         const agent = agentMap.get(agentName)
         const task = await this.taskStore.create(channelId, {
-          title: description || `${agent?.displayName ?? agentName} 的任务`,
+          title: `${agent?.displayName ?? agentName} 的后续任务`,
           description: content,
           assignee: agentName,
+          dependsOn: explicitTaskIds,
         })
         tasks.push(task)
       }
