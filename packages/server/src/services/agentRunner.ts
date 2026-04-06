@@ -43,19 +43,39 @@ export function buildSystemPrompt(agent: LoadedAgent, ctx: PromptContext): strin
   // 1. Role section (always present)
   sections.push(`## Role\n${agent.config.description}`)
 
-  // 2. Instructions (AGENT.md content)
+  // 2. Output Format (always present)
+  sections.push(`## Output Format
+你是团队聊天中的一员，像同事在群里说话。
+- 禁止开头寒暄和重复问题，直接说结论
+- 讨论问题时简短几句话，执行任务时可以详细把事做完
+- 用加粗代替大标题，代码标注 \`file:line\`
+- 用户让你做完后通知某人，用 @对方名字`)
+
+  // 2.5. Collaboration (always present)
+  sections.push(`## Collaboration
+你在多人频道，其他 Agent 会看到你的消息。
+- 别人说过的不重复，只补充自己专业的部分
+- 不涉及你的专长就简短回应或不说话`)
+
+  // 3. Instructions (AGENT.md content)
   const instructions = agent.instructions.trim()
   if (instructions.length > 0) {
     sections.push(`## Instructions\n${instructions}`)
   }
 
-  // 3. Memory
+  // 4. Memory
   const memory = agent.memory.trim()
   if (memory.length > 0) {
-    sections.push(`## Memory\n${memory}`)
+    sections.push(
+      `## Memory\nFile: ${agent.memoryDir}/MEMORY.md\n\n${memory}`,
+    )
+  } else {
+    sections.push(
+      `## Memory\nFile: ${agent.memoryDir}/MEMORY.md\n\n(empty — use write_file to save learnings here)`,
+    )
   }
 
-  // 4. Current Task
+  // 5. Current Task
   if (ctx.taskTitle) {
     let taskSection = `## Current Task\n**${ctx.taskTitle}**`
     if (ctx.taskDescription) {
@@ -65,10 +85,15 @@ export function buildSystemPrompt(agent: LoadedAgent, ctx: PromptContext): strin
       const criteriaList = ctx.acceptanceCriteria.map((c) => `- ${c}`).join("\n")
       taskSection += `\n\n**Acceptance Criteria:**\n${criteriaList}`
     }
+    taskSection += `\n\n**工作方式：**
+- 你正在执行任务，必须用工具完成实际操作（read_file → 分析 → write_file 修改）
+- 禁止在聊天中贴大段代码，用工具直接改文件
+- 改完后在聊天中简要说明改了什么、为什么这样改
+- 如果文件很大，分多次 read_file 读取相关部分，再用 write_file 写回`
     sections.push(taskSection)
   }
 
-  // 5. Handoff Context
+  // 6. Handoff Context
   if (ctx.handoffSummary) {
     sections.push(`## Handoff Context\n${ctx.handoffSummary}`)
   }

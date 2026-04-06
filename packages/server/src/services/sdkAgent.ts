@@ -1,0 +1,97 @@
+import { query } from "@anthropic-ai/claude-agent-sdk"
+import type { SDKMessage, Options, AgentDefinition } from "@anthropic-ai/claude-agent-sdk"
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+export interface AgentQueryParams {
+  prompt: string
+  agentName: string
+  systemPrompt: string
+  model?: string
+  cwd?: string
+  maxTurns?: number
+  tools?: string[]
+  permissionMode?: "default" | "acceptEdits" | "bypassPermissions"
+}
+
+export interface AgentQueryResult {
+  text: string
+  sessionId?: string
+}
+
+// ---------------------------------------------------------------------------
+// collectText — extract text from SDK message stream
+// ---------------------------------------------------------------------------
+
+function extractText(msg: SDKMessage): string {
+  if (msg.type === "assistant" && msg.message) {
+    if (typeof msg.message === "string") return msg.message
+    if (typeof msg.message.content === "string") return msg.message.content
+    if (Array.isArray(msg.message.content)) {
+      return msg.message.content
+        .filter((b) => b.type === "text" && "text" in b)
+        .map((b) => ("text" in b ? (b as { text: string }).text : ""))
+        .join("\n")
+    }
+  }
+  return ""
+}
+
+// ---------------------------------------------------------------------------
+// runAgentQuery — call Claude Agent SDK query()
+// ---------------------------------------------------------------------------
+
+export async function runAgentQuery(params: AgentQueryParams): Promise<AgentQueryResult> {
+  const { prompt, agentName, systemPrompt, model, cwd, maxTurns, tools, permissionMode } = params
+
+  // Build agent definition
+  const agentDef: AgentDefinition = {
+    description: `Agent: ${agentName}`,
+    prompt: systemPrompt,
+    maxTurns: maxTurns ?? 30,
+    permissionMode: permissionMode ?? "bypassPermissions",
+  }
+
+  if (model) agentDef.model = model
+  if (tools) agentDef.tools = tools
+
+  const options: Options = {
+    agent: agentName,
+    agents: { [agentName]: agentDef },
+    cwd: cwd ?? process.cwd(),
+    permissionMode: permissionMode ?? "bypassPermissions",
+    allowDangerouslySkipPermissions: true,
+    persistSession: false,
+  }
+
+  if (model) options.model = model
+
+  console.log(`[sdk-agent] Starting query for ${agentName}, model=${model ?? "default"}`)
+
+  const textParts: string[] = []
+  let sessionId: string | undefined
+
+  try {
+    const stream = query({ prompt, options })
+
+    for await (const msg of stream) {
+      // Capture session ID
+      if ("session_id" in msg && typeof msg.session_id === "string") {
+        sessionId = msg.session_id
+      }
+
+      const text = extractText(msg)
+      if (text) textParts.push(text)
+    }
+  } catch (err) {
+    console.error(`[sdk-agent] Query failed for ${agentName}:`, err)
+    throw err
+  }
+
+  const result = textParts.join("\n").trim()
+  console.log(`[sdk-agent] ${agentName} completed (${result.length} chars)`)
+
+  return { text: result, sessionId }
+}
