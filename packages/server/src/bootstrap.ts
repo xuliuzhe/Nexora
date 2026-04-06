@@ -8,6 +8,8 @@ import { loadAllAgents } from "./agent/loader.js";
 import { CostTracker } from "./cost/tracker.js";
 import { ChannelService } from "./services/channelService.js";
 import { HandoffTracker } from "./services/handoff.js";
+import { TaskPlanner } from "./services/taskPlanner.js";
+import { TaskOrchestrator } from "./services/taskOrchestrator.js";
 import type { ModelConfig, LLMSettings } from "./services/agentRunner.js";
 
 // ---------------------------------------------------------------------------
@@ -163,6 +165,12 @@ export async function bootstrap(): Promise<BootstrapResult> {
     llmSettings,
     handoffTracker,
   });
+
+  // 7.5. Create TaskPlanner + TaskOrchestrator and wire into ChannelService
+  const cheapLlm = llmSettings.cheap;
+  const taskPlanner = new TaskPlanner(taskStore, cheapLlm);
+  const taskOrchestrator = new TaskOrchestrator(taskStore);
+  channelService.setOrchestration(taskPlanner, taskOrchestrator);
 
   // 8. Create CostTracker
   const costTracker = new CostTracker();

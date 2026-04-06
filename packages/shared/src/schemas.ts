@@ -58,6 +58,8 @@ export const CreateChannelSchema = z.object({
 export const MessageAuthorSchema = z.object({
   type: z.enum(["user", "agent", "system"]),
   name: z.string(),
+  displayName: z.string().optional(),
+  description: z.string().optional(),
 })
 
 export const ToolCallRecordSchema = z.object({
@@ -94,6 +96,7 @@ export const SendMessageSchema = z.object({
   threadId: z.string().optional(),
   mentions: z.array(z.string()).default([]),
   messageType: z.enum(["text", "handoff", "summary", "system"]).default("text"),
+  asTask: z.boolean().default(false),
 })
 
 // ---------------------------------------------------------------------------

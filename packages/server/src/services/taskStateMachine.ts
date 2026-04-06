@@ -14,7 +14,7 @@ export type TaskTransition = [from: TaskStatus, to: TaskStatus]
  * Exhaustive list of allowed state transitions in the task lifecycle.
  *
  * todo       → executing
- * executing  → verifying, blocked
+ * executing  → done, verifying, blocked
  * verifying  → done, fixing, blocked, escalated
  * fixing     → verifying, blocked
  * blocked    → executing, verifying, fixing   (return to previous)
@@ -22,6 +22,7 @@ export type TaskTransition = [from: TaskStatus, to: TaskStatus]
  */
 const VALID_TRANSITIONS: ReadonlySet<string> = new Set<string>([
   "todo→executing",
+  "executing→done",
   "executing→verifying",
   "executing→blocked",
   "verifying→done",

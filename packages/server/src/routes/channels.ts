@@ -116,7 +116,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps) {
     const id = c.req.param("id");
     const body = c.req.valid("json");
     try {
-      const message = await deps.channelService.handleMessage(id, body.content, body.threadId);
+      const message = await deps.channelService.handleMessage(id, body.content, body.threadId, body.asTask);
       return c.json(message, 201);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
