@@ -79,6 +79,7 @@ export async function runAgentQuery(params: AgentQueryParams): Promise<AgentQuer
     permissionMode: permissionMode ?? "bypassPermissions",
     allowDangerouslySkipPermissions: true,
     persistSession: false,
+    pathToClaudeCodeExecutable: process.env.CLAUDE_CODE_PATH ?? "/opt/homebrew/bin/claude",
   }
 
   if (model) options.model = model
