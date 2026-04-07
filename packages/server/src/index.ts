@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { bootstrap } from "./bootstrap.js";
 import { createChannelRoutes } from "./routes/channels.js";
+import { createThreadRoutes } from "./routes/threads.js";
 import { createTaskRoutes } from "./routes/tasks.js";
 import { createAgentRoutes } from "./routes/agents.js";
 import { createCostRoutes, costRoutes } from "./routes/cost.js";
@@ -17,6 +18,7 @@ const rootInfo = {
   endpoints: {
     health: "/health",
     channels: "/api/channels",
+    threads: "/api/threads",
     agents: "/api/agents",
     workflows: "/api/workflows",
     cost: "/api/cost?month=YYYY-MM",
@@ -71,6 +73,13 @@ async function start() {
       createChannelRoutes({
         channelStore: deps.channelStore,
         channelService: deps.channelService,
+      }),
+    );
+
+    realApp.route(
+      "/api/threads",
+      createThreadRoutes({
+        channelStore: deps.channelStore,
       }),
     );
 

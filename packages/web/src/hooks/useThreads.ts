@@ -1,23 +1,13 @@
 import { useState, useEffect, useCallback } from "react";
 import { api } from "./api";
 import type { WSMessage } from "./useWebSocket";
+import type { ThreadSummary } from "@nexora/shared";
 
-export interface ThreadSummary {
-  parentMessage: {
-    id: string;
-    content: string;
-    author: {
-      type: "user" | "agent" | "system";
-      name: string;
-      displayName?: string;
-      description?: string;
-    };
-    createdAt: string;
-  };
-  channelId: string;
-  channelName: string;
-  replyCount: number;
-  lastReplyAt: string;
+interface ThreadsResponse {
+  threads: ThreadSummary[];
+  total: number;
+  limit: number;
+  offset: number;
 }
 
 export function useThreads() {
@@ -26,8 +16,8 @@ export function useThreads() {
 
   const refresh = useCallback(async () => {
     try {
-      const data = await api<ThreadSummary[]>("/threads?limit=20");
-      setThreads(data);
+      const data = await api<ThreadsResponse>("/threads?limit=20");
+      setThreads(data.threads);
     } catch {
       // ignore fetch errors silently
     } finally {

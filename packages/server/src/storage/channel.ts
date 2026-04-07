@@ -1,7 +1,7 @@
 import { readdir, mkdir } from "node:fs/promises"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
-import type { Channel, Message, MessageAuthor, MessageType } from "@nexora/shared"
+import type { Channel, Message, MessageAuthor, MessageType, ThreadSummary } from "@nexora/shared"
 import { appendJsonl, readJsonl } from "./jsonl"
 
 export interface CreateChannelInput {
@@ -172,6 +172,53 @@ export class ChannelStore {
     const updated: Channel = { ...current, ...patch, _meta: true, id: current.id }
     await appendJsonl(this.filePath(channelId), updated)
     return updated
+  }
+
+  async getThreadSummaries(channelId: string): Promise<ThreadSummary[]> {
+    const channel = await this.get(channelId)
+    if (!channel) return []
+
+    const lines = await readJsonl<ChannelLine>(this.filePath(channelId))
+    const messages = lines.filter((l): l is Message => (l as Channel)._meta !== true)
+
+    // 找出所有有 threadId 的消息,按 threadId 分组
+    const threadMap = new Map<string, Message[]>()
+    for (const msg of messages) {
+      if (msg.threadId) {
+        const existing = threadMap.get(msg.threadId) ?? []
+        existing.push(msg)
+        threadMap.set(msg.threadId, existing)
+      }
+    }
+
+    // 为每个 thread 创建 summary
+    const summaries: ThreadSummary[] = []
+    for (const [parentId, replies] of threadMap.entries()) {
+      const parentMsg = messages.find((m) => m.id === parentId)
+      if (!parentMsg || replies.length === 0) continue
+
+      const lastReply = replies.reduce((latest, msg) =>
+        msg.createdAt > latest.createdAt ? msg : latest,
+      )
+
+      summaries.push({
+        parentMessage: {
+          id: parentMsg.id,
+          content: parentMsg.content.slice(0, 100),
+          sender: {
+            type: parentMsg.author.type === "user" ? "user" : "agent",
+            name: parentMsg.author.displayName ?? parentMsg.author.name,
+          },
+          createdAt: parentMsg.createdAt,
+        },
+        channelId,
+        channelName: channel.name,
+        replyCount: replies.length,
+        lastReplyAt: lastReply.createdAt,
+      })
+    }
+
+    return summaries
   }
 
   private filePath(id: string): string {

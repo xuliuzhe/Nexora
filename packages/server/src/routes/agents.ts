@@ -233,6 +233,46 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
   });
 
   // -------------------------------------------------------------------------
+  // DELETE /:name — delete agent (directory + DM channel)
+  // -------------------------------------------------------------------------
+  app.delete("/:name", async (c) => {
+    const name = c.req.param("name")
+
+    try {
+      await loadAgent(deps.agentsDir, name)
+    } catch {
+      return c.json({ error: `Agent '${name}' not found` }, 404)
+    }
+
+    // 删除 agent 目录(保留数据,只删除配置)
+    const agentDir = join(deps.agentsDir, name)
+    try {
+      // 只删除 agent.yaml,保留 memory 和 AGENT.md 作为归档
+      await unlink(join(agentDir, "agent.yaml"))
+
+      // 将关联的 DM channel 标记为 archived
+      const channels = await deps.channelStore.list()
+      const dm = channels.find((ch) => ch.type === "dm" && ch.dmAgent === name)
+      if (dm) {
+        await deps.channelStore.update(dm.id, { archived: true })
+      }
+
+      // 从所有频道的 members 列表中移除该 agent
+      for (const channel of channels) {
+        if (channel.members.includes(name)) {
+          const updatedMembers = channel.members.filter((m) => m !== name)
+          await deps.channelStore.update(channel.id, { members: updatedMembers })
+        }
+      }
+
+      return c.json({ ok: true })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      return c.json({ error: msg }, 500)
+    }
+  })
+
+  // -------------------------------------------------------------------------
   // POST /:name/ensure-dm — ensure a DM channel exists for this agent
   // -------------------------------------------------------------------------
   app.post("/:name/ensure-dm", async (c) => {

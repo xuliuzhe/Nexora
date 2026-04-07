@@ -92,6 +92,20 @@ export type WSMessage =
   | { type: "handoff"; channelId: string; from: string; to: string; reason: string }
   | { type: "error"; channelId?: string; error: string }
 
+// Thread
+export interface ThreadSummary {
+  parentMessage: {
+    id: string
+    content: string
+    sender: { type: "user" | "agent"; name: string }
+    createdAt: string
+  }
+  channelId: string
+  channelName: string
+  replyCount: number
+  lastReplyAt: string
+}
+
 // Cost
 export interface CostEntry {
   agentName: string
