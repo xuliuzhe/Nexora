@@ -11,7 +11,7 @@ export interface MessageData {
   avatar?: string;
   time: string;
   content: string;
-  messageType?: "text" | "handoff" | "summary" | "system";
+  messageType?: "text" | "handoff" | "summary" | "system" | "delegate" | "delegate_result";
   codeBlock?: { language: string; code: string };
   table?: { headers: string[]; rows: string[][] };
   listItems?: string[];

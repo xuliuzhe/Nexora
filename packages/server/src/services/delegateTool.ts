@@ -34,6 +34,53 @@ export interface DelegateResult {
   error?: string
 }
 
+export interface ParsedDelegation {
+  /** Target agent display name */
+  targetAgent: string
+  /** Task description */
+  task: string
+  /** Original match string */
+  match: string
+}
+
+// ---------------------------------------------------------------------------
+// Delegation Pattern Parsing
+// ---------------------------------------------------------------------------
+
+/**
+ * Pattern to match delegation directives in agent responses.
+ * Format: <!-- DELEGATE: AgentName -->task description<!-- /DELEGATE -->
+ */
+const DELEGATE_PATTERN = /<!-- DELEGATE:\s*([^>]+?)\s*-->([\s\S]*?)<!-- \/DELEGATE -->/g
+
+/**
+ * Parse delegation directives from agent response text.
+ */
+export function parseDelegations(text: string): ParsedDelegation[] {
+  const delegations: ParsedDelegation[] = []
+  let match: RegExpExecArray | null
+
+  // Reset regex lastIndex
+  DELEGATE_PATTERN.lastIndex = 0
+
+  while ((match = DELEGATE_PATTERN.exec(text)) !== null) {
+    delegations.push({
+      targetAgent: match[1].trim(),
+      task: match[2].trim(),
+      match: match[0],
+    })
+  }
+
+  return delegations
+}
+
+/**
+ * Remove delegation directives from text, keeping the visible content.
+ */
+export function stripDelegationDirectives(text: string): string {
+  return text.replace(DELEGATE_PATTERN, "").trim()
+}
+
 // ---------------------------------------------------------------------------
 // Tool Schema Builder
 // ---------------------------------------------------------------------------
@@ -92,7 +139,7 @@ ${agentDescriptions}
 // ---------------------------------------------------------------------------
 
 /**
- * Build a prompt block describing available channel members.
+ * Build a prompt block describing available channel members and delegation syntax.
  */
 export function buildMembersBlock(
   members: ChannelMember[],
@@ -111,7 +158,24 @@ export function buildMembersBlock(
 
 ${memberList}
 
-需要他人帮助时，使用 \`delegate\` 工具委托任务。委托后等待结果返回，验证结果，决定是否继续委托或完成任务。`
+## 委托任务
+
+需要他人帮助时，使用以下格式委托任务：
+
+\`\`\`
+<!-- DELEGATE: 成员名称 -->
+具体的任务描述，包含必要的上下文信息
+<!-- /DELEGATE -->
+\`\`\`
+
+例如：
+\`\`\`
+<!-- DELEGATE: 程序员小张 -->
+请修复 src/utils.ts 中的空指针问题，错误信息：Cannot read property 'id' of null
+<!-- /DELEGATE -->
+\`\`\`
+
+委托后系统会等待对方完成并返回结果。根据结果决定是否继续委托或完成任务。`
 }
 
 // ---------------------------------------------------------------------------
@@ -152,6 +216,18 @@ export function validateDelegateInput(
     task: obj.task as string,
     waitForResult: obj.waitForResult !== false,
   }
+}
+
+/**
+ * Find agent by display name from member list.
+ */
+export function findAgentByDisplayName(
+  displayName: string,
+  members: ChannelMember[],
+): ChannelMember | undefined {
+  return members.find(
+    (m) => m.displayName === displayName || m.name === displayName,
+  )
 }
 
 // ---------------------------------------------------------------------------

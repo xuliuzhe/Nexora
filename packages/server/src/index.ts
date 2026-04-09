@@ -8,8 +8,10 @@ import { createAgentRoutes } from "./routes/agents.js";
 import { createCostRoutes, costRoutes } from "./routes/cost.js";
 import { createSkillRoutes } from "./routes/skills.js";
 import { createPresetRoutes } from "./routes/presets.js";
+import { createFeishuRoutes } from "./routes/feishu.js";
 import { workflowsRoutes } from "./routes/workflows.js";
 import { websocketHandler, broadcast } from "./routes/ws.js";
+import { FeishuListener } from "./feishu/index.js";
 
 export { broadcast };
 
@@ -103,6 +105,13 @@ async function start() {
     realApp.route("/api/workflows", workflowsRoutes);
     realApp.route("/api/skills", createSkillRoutes());
     realApp.route("/api/presets", createPresetRoutes());
+
+    // Feishu bots management API
+    realApp.route("/api/feishu/bots", createFeishuRoutes());
+
+    // Start Feishu listener (lark-cli event +subscribe)
+    const feishuListener = new FeishuListener(deps.channelStore, deps.channelService);
+    await feishuListener.start();
 
     console.log(`Nexora v3 server starting on port ${port}`);
 

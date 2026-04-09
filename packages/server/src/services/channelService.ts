@@ -1,4 +1,4 @@
-import type { Message, Task } from "@nexora/shared";
+import type { Message, Task, MessageType } from "@nexora/shared";
 import type { ChannelStore } from "../storage/channel.js";
 import type { TaskStore } from "../storage/task.js";
 import type { ModelConfig, LLMSettings, PromptContext } from "./agentRunner.js";
@@ -16,6 +16,7 @@ import { TodoStore } from "../planning/index.js";
 import { MemoryStore } from "../memory/index.js";
 import { getMemoryDir } from "../storage/paths.js";
 import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import {
   estimateTokens,
   estimateMessagesTokens,
@@ -26,9 +27,13 @@ import {
 import type { CostTracker } from "../cost/tracker.js";
 import {
   buildMembersBlock,
+  parseDelegations,
+  stripDelegationDirectives,
+  findAgentByDisplayName,
   type ChannelMember,
   MAX_DELEGATE_DEPTH,
 } from "./delegateTool.js";
+import { sendFeishuMessage, formatAgentMessage } from "../feishu/index.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -63,6 +68,30 @@ function buildPromptFromMessages(
       return `${role}: ${m.content}`;
     })
     .join("\n\n");
+}
+
+/**
+ * Load project documentation from projectDir.
+ * Tries PROJECT.md first, then CLAUDE.md.
+ * Returns formatted block for system prompt, or undefined if not found.
+ */
+async function loadProjectDoc(projectDir: string): Promise<string | undefined> {
+  const candidates = [
+    join(projectDir, "PROJECT.md"),
+    join(projectDir, "CLAUDE.md"),
+  ];
+
+  for (const path of candidates) {
+    try {
+      const content = await readFile(path, "utf-8");
+      const filename = path.split("/").pop();
+      return `## Project Context\nFile: ${path}\n\n${content.trim()}`;
+    } catch {
+      // File not found, try next
+    }
+  }
+
+  return undefined;
 }
 
 /** Get tools by agent type with task mode override. */
@@ -295,6 +324,15 @@ export class ChannelService {
     }
     const membersBlock = buildMembersBlock(channelMembers, agentName);
 
+    // Load project documentation if projectDir is set
+    let projectDocBlock: string | undefined;
+    if (channel.projectDir) {
+      projectDocBlock = await loadProjectDoc(channel.projectDir);
+      if (projectDocBlock) {
+        console.log(`[channel-service] Loaded project doc from ${channel.projectDir}`);
+      }
+    }
+
     // Build system prompt
     const promptCtx: PromptContext = {
       skillsBlock,
@@ -302,6 +340,7 @@ export class ChannelService {
       userProfileBlock: memoryStore.getSystemPromptBlock("user") ?? undefined,
       membersBlock: membersBlock || undefined,
       delegateDepth: opts.delegateDepth,
+      projectDocBlock,
     };
     if (todoBlock) {
       promptCtx.todoBlock = todoBlock;
@@ -369,19 +408,13 @@ export class ChannelService {
       prompt = `[委托任务 - 来自 ${opts.delegatedBy}]\n${opts.delegateTask}\n\n---\n\n${prompt}`;
     }
 
-    // On the final round of @mention chain, inject conclusion directive
     const chainDepth = opts.chainDepth ?? 0;
-    if (chainDepth >= ChannelService.MAX_CHAIN_DEPTH - 1) {
-      prompt += "\n\n[系统提示：这是本轮讨论的最后一轮，请总结讨论要点，给出明确结论和下一步行动建议。不要再 @其他人继续讨论。]";
-    }
-
-    // On delegation depth limit, inject completion directive
     const delegateDepth = opts.delegateDepth ?? 0;
     if (delegateDepth >= ChannelService.MAX_DELEGATE_DEPTH) {
       prompt += "\n\n[系统提示：已达到最大委托深度，请直接完成当前任务并返回结果，不要再委托给他人。]";
     }
 
-    console.log(`[channel-service] SDK query for ${agentName}, model=${modelId}, delegateDepth=${delegateDepth}`);
+    console.log(`[channel-service] SDK query for ${agentName}, model=${modelId}, delegateDepth=${delegateDepth}${channel.projectDir ? `, projectDir=${channel.projectDir}` : ''}`);
     broadcast({ type: "agent_status", agentName, status: "busy" });
 
     try {
@@ -395,6 +428,7 @@ export class ChannelService {
         model: modelId,
         maxTurns: opts.task ? 30 : (opts.delegatedBy ? 20 : 5),
         tools,
+        cwd: channel.projectDir, // Use project directory as working directory
       });
 
       // Record cost if usage data is available
@@ -412,10 +446,50 @@ export class ChannelService {
         console.log(`[channel-service] Recorded cost: $${result.usage.totalCostUsd.toFixed(6)} for ${agentName}`);
       }
 
-      const textContent = result.text;
+      let textContent = result.text;
       if (!textContent.trim()) {
         console.log(`[channel-service] Agent ${agentName} returned empty response`);
         return null;
+      }
+
+      // ---------------------------------------------------------------------------
+      // Parse and execute delegations from agent response
+      // ---------------------------------------------------------------------------
+      const delegations = parseDelegations(textContent);
+      if (delegations.length > 0 && delegateDepth < ChannelService.MAX_DELEGATE_DEPTH) {
+        console.log(`[channel-service] Found ${delegations.length} delegation(s) in ${agentName}'s response`);
+
+        // Strip delegation directives from visible text
+        const cleanedText = stripDelegationDirectives(textContent);
+
+        // Execute each delegation and collect results
+        const delegationResults: string[] = [];
+        for (const delegation of delegations) {
+          const targetMember = findAgentByDisplayName(delegation.targetAgent, channelMembers);
+          if (!targetMember) {
+            console.log(`[channel-service] Delegation target "${delegation.targetAgent}" not found`);
+            delegationResults.push(`[委托失败] 找不到成员 "${delegation.targetAgent}"`);
+            continue;
+          }
+
+          console.log(`[channel-service] Executing delegation: ${agentName} → ${targetMember.name}`);
+          const delegateResult = await this.executeDelegation(
+            channelId,
+            targetMember.name,
+            delegation.task,
+            agentName,
+            delegateDepth,
+          );
+          delegationResults.push(`[${targetMember.displayName} 的结果]\n${delegateResult}`);
+        }
+
+        // If there's cleaned text, save it first, then continue with delegation results
+        if (cleanedText.trim()) {
+          textContent = cleanedText;
+        } else {
+          // No visible text, just delegations - return the combined results
+          textContent = delegationResults.join("\n\n---\n\n");
+        }
       }
 
       // Save agent reply
@@ -426,7 +500,7 @@ export class ChannelService {
       const replyMentions = parseMentions(textContent, agentMappings);
 
       // Determine message type based on context
-      let messageType: string | undefined;
+      let messageType: MessageType | undefined;
       if (opts.delegatedBy) {
         messageType = "delegate_result";
       }
@@ -450,6 +524,17 @@ export class ChannelService {
 
       broadcast({ type: "channel_message", channelId, message: reply });
       console.log(`[channel-service] Agent ${agentName} replied (${textContent.length} chars)`);
+
+      // Push to Feishu if configured
+      if (channel.feishu) {
+        const displayName = agent.config.displayName ?? agent.config.name;
+        sendFeishuMessage({
+          chatId: channel.feishu.chatId,
+          content: formatAgentMessage(displayName, textContent),
+        }).catch((err) => {
+          console.error(`[channel-service] Feishu push failed:`, err);
+        });
+      }
 
       // Trigger @mentioned agents in reply (with depth limit) - legacy behavior
       // Note: In delegation mode, we use delegate tool instead of @mention chains

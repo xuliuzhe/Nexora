@@ -11,6 +11,7 @@ interface CreateChannelModalProps {
 export function CreateChannelModal({ agents, onClose, onCreated }: CreateChannelModalProps) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [projectDir, setProjectDir] = useState("");
   const [channelType, setChannelType] = useState<"channel" | "dm">("channel");
   const [selectedAgents, setSelectedAgents] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
@@ -36,6 +37,7 @@ export function CreateChannelModal({ agents, onClose, onCreated }: CreateChannel
         type: channelType,
         description: description.trim() || undefined,
         members: ["user", ...selectedAgents],
+        projectDir: projectDir.trim() || undefined,
       });
       onCreated();
       onClose();
@@ -104,6 +106,23 @@ export function CreateChannelModal({ agents, onClose, onCreated }: CreateChannel
                 placeholder="Optional description..."
                 rows={2}
               />
+            </div>
+          )}
+
+          {/* Project Directory */}
+          {channelType === "channel" && (
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-bold uppercase">PROJECT_DIR</label>
+              <input
+                type="text"
+                value={projectDir}
+                onChange={(e) => setProjectDir(e.target.value)}
+                className="w-full thick-border p-3 font-mono text-sm placeholder:opacity-30 focus:border-4 outline-none"
+                placeholder="/path/to/project (Agent 文件操作限制在此目录)"
+              />
+              <p className="text-xs text-gray-500">
+                绑定项目目录后，Agent 只能操作该目录内的文件，并自动读取 PROJECT.md
+              </p>
             </div>
           )}
 

@@ -16,6 +16,7 @@ export interface PromptContext {
   todoBlock?: string // Current todo list (from TodoStore.formatForInjection)
   membersBlock?: string // Channel members for delegation
   delegateDepth?: number // Current delegation depth
+  projectDocBlock?: string // Project documentation (PROJECT.md or CLAUDE.md)
 }
 
 export interface ModelConfig {
@@ -85,6 +86,11 @@ export function buildSystemPrompt(agent: LoadedAgent, ctx: PromptContext): strin
   const instructions = agent.instructions.trim()
   if (instructions.length > 0) {
     sections.push(`## Instructions\n${instructions}`)
+  }
+
+  // 3.5. Project Documentation (PROJECT.md or CLAUDE.md from channel's projectDir)
+  if (ctx.projectDocBlock && ctx.projectDocBlock.trim().length > 0) {
+    sections.push(ctx.projectDocBlock)
   }
 
   // 4. Memory (new enhanced memory system)

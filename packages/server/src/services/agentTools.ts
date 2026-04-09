@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { readFile, writeFile, readdir, mkdir, stat } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, resolve, sep } from "node:path";
 import { exec } from "node:child_process";
 import { SKILL_TOOLS, executeSkillTool } from "../skills/tools.js";
 import { MEMORY_TOOLS, executeMemoryTool, type MemoryStore } from "../memory/index.js";
@@ -10,6 +10,32 @@ import {
   validateDelegateInput,
   type DelegateContext,
 } from "../planning/index.js";
+
+// ---------------------------------------------------------------------------
+// Path sandbox utilities
+// ---------------------------------------------------------------------------
+
+/**
+ * Check if a path is within the project directory (sandbox).
+ * Returns true if no projectDir is set (no restriction) or path is within projectDir.
+ */
+function isPathInProject(filePath: string, projectDir: string | undefined): boolean {
+  if (!projectDir) return true; // No restriction if projectDir not set
+  const resolved = resolve(filePath);
+  const project = resolve(projectDir);
+  return resolved === project || resolved.startsWith(project + sep);
+}
+
+/**
+ * Validate path is within sandbox, throw if not.
+ */
+function assertPathInProject(filePath: string, projectDir: string | undefined): void {
+  if (!isPathInProject(filePath, projectDir)) {
+    throw new Error(
+      `Access denied: path "${filePath}" is outside project directory "${projectDir}"`
+    );
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Tool definitions (Anthropic tool_use format)
@@ -105,13 +131,13 @@ async function execListDirectory(path: string): Promise<string> {
   return truncate(lines.join("\n"));
 }
 
-function execRunCommand(command: string): Promise<string> {
-  return new Promise((resolve) => {
-    exec(command, { timeout: 30_000 }, (error, stdout, stderr) => {
+function execRunCommand(command: string, cwd?: string): Promise<string> {
+  return new Promise((res) => {
+    exec(command, { timeout: 30_000, cwd }, (error, stdout, stderr) => {
       if (error) {
-        resolve(truncate(`ERROR: ${error.message}\n${stderr}\n${stdout}`));
+        res(truncate(`ERROR: ${error.message}\n${stderr}\n${stdout}`));
       } else {
-        resolve(truncate(`${stdout}${stderr ? `\nSTDERR: ${stderr}` : ""}`));
+        res(truncate(`${stdout}${stderr ? `\nSTDERR: ${stderr}` : ""}`));
       }
     });
   });
@@ -124,6 +150,7 @@ function execRunCommand(command: string): Promise<string> {
 export interface ToolContext {
   memoryStore?: MemoryStore;
   delegateContext?: DelegateContext;
+  projectDir?: string; // Sandbox: restrict file operations to this directory
 }
 
 export async function executeTool(
@@ -162,14 +189,24 @@ export async function executeTool(
   }
 
   switch (name) {
-    case "read_file":
-      return execReadFile(input.path as string);
-    case "write_file":
-      return execWriteFile(input.path as string, input.content as string);
-    case "list_directory":
-      return execListDirectory(input.path as string);
+    case "read_file": {
+      const path = input.path as string;
+      assertPathInProject(path, ctx?.projectDir);
+      return execReadFile(path);
+    }
+    case "write_file": {
+      const path = input.path as string;
+      assertPathInProject(path, ctx?.projectDir);
+      return execWriteFile(path, input.content as string);
+    }
+    case "list_directory": {
+      const path = input.path as string;
+      assertPathInProject(path, ctx?.projectDir);
+      return execListDirectory(path);
+    }
     case "run_command":
-      return execRunCommand(input.command as string);
+      // If projectDir is set, run command in that directory
+      return execRunCommand(input.command as string, ctx?.projectDir);
     default:
       throw new Error(`Unknown tool: ${name}`);
   }

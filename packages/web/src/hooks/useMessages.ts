@@ -13,13 +13,16 @@ export interface Message {
     description?: string;
   };
   content: string;
-  messageType: "text" | "handoff" | "summary" | "system";
+  messageType: "text" | "handoff" | "summary" | "system" | "delegate" | "delegate_result";
   mentions: string[];
   metadata?: {
     handoffTo?: string;
     handoffFrom?: string;
     handoffReason?: string;
     taskId?: string;
+    delegatedBy?: string;
+    delegateDepth?: number;
+    fullTask?: string;
   };
   createdAt: string;
 }

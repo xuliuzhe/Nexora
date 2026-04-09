@@ -11,6 +11,11 @@ export interface AgentConfig {
 export type AgentStatus = "idle" | "busy" | "online" | "offline"
 
 // Channel
+export interface ChannelFeishuConfig {
+  appId: string   // 飞书机器人 App ID
+  chatId: string  // 绑定的飞书群 ID
+}
+
 export interface Channel {
   _meta: true
   id: string
@@ -19,6 +24,8 @@ export interface Channel {
   type: "channel" | "dm"
   members: string[]
   dmAgent?: string
+  projectDir?: string // 绑定的项目目录，Agent 文件操作限制在此范围内
+  feishu?: ChannelFeishuConfig // 飞书机器人绑定
   createdAt: string
   archived: boolean
 }
@@ -31,7 +38,7 @@ export interface MessageAuthor {
   description?: string
 }
 
-export type MessageType = "text" | "handoff" | "summary" | "system"
+export type MessageType = "text" | "handoff" | "summary" | "system" | "delegate" | "delegate_result"
 
 export interface ToolCallRecord {
   id: string
@@ -48,6 +55,10 @@ export interface MessageMetadata {
   handoffReason?: string
   taskId?: string
   toolCalls?: ToolCallRecord[]
+  // Delegation metadata
+  delegatedBy?: string
+  delegateDepth?: number
+  fullTask?: string
 }
 
 export interface Message {

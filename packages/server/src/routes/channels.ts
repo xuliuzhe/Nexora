@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { CreateChannelSchema, SendMessageSchema } from "@nexora/shared";
+import { CreateChannelSchema, ChannelFeishuConfigSchema, SendMessageSchema } from "@nexora/shared";
 import type { ChannelStore } from "../storage/channel.js";
 import type { ChannelService } from "../services/channelService.js";
 
@@ -19,6 +19,8 @@ const UpdateChannelSchema = z.object({
   description: z.string().optional(),
   members: z.array(z.string()).optional(),
   archived: z.boolean().optional(),
+  projectDir: z.string().optional(), // 绑定的项目目录
+  feishu: ChannelFeishuConfigSchema.optional(), // 飞书机器人绑定
 });
 
 const AddMemberSchema = z.object({ agentName: z.string().min(1) });
@@ -44,6 +46,8 @@ export function createChannelRoutes(deps: ChannelRouteDeps) {
       type: body.type,
       members: body.members,
       dmAgent: body.dmAgent,
+      projectDir: body.projectDir,
+      feishu: body.feishu,
     });
     return c.json(channel, 201);
   });

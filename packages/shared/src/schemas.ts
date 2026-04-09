@@ -40,6 +40,11 @@ export const UpdateAgentSchema = z.object({
 // Channel schemas
 // ---------------------------------------------------------------------------
 
+export const ChannelFeishuConfigSchema = z.object({
+  appId: z.string(),   // 飞书机器人 App ID
+  chatId: z.string(),  // 绑定的飞书群 ID
+})
+
 export const ChannelMetaSchema = z.object({
   _meta: z.literal(true),
   id: z.string().uuid(),
@@ -48,6 +53,8 @@ export const ChannelMetaSchema = z.object({
   type: z.enum(["channel", "dm"]),
   members: z.array(z.string()),
   dmAgent: z.string().optional(),
+  projectDir: z.string().optional(), // 绑定的项目目录
+  feishu: ChannelFeishuConfigSchema.optional(), // 飞书机器人绑定
   createdAt: z.string(),
   archived: z.boolean().default(false),
 })
@@ -57,6 +64,8 @@ export const CreateChannelSchema = z.object({
   type: z.enum(["channel", "dm"]).default("channel"),
   members: z.array(z.string()).default([]),
   dmAgent: z.string().optional(),
+  projectDir: z.string().optional(), // 绑定的项目目录
+  feishu: ChannelFeishuConfigSchema.optional(), // 飞书机器人绑定
 })
 
 // ---------------------------------------------------------------------------
@@ -85,6 +94,10 @@ export const MessageMetadataSchema = z.object({
   handoffReason: z.string().optional(),
   taskId: z.string().optional(),
   toolCalls: z.array(ToolCallRecordSchema).optional(),
+  // Delegation metadata
+  delegatedBy: z.string().optional(),
+  delegateDepth: z.number().optional(),
+  fullTask: z.string().optional(),
 })
 
 export const MessageSchema = z.object({
@@ -93,7 +106,7 @@ export const MessageSchema = z.object({
   threadId: z.string().optional(),
   author: MessageAuthorSchema,
   content: z.string(),
-  messageType: z.enum(["text", "handoff", "summary", "system"]),
+  messageType: z.enum(["text", "handoff", "summary", "system", "delegate", "delegate_result"]),
   mentions: z.array(z.string()),
   metadata: MessageMetadataSchema.optional(),
   createdAt: z.string(),
@@ -103,7 +116,7 @@ export const SendMessageSchema = z.object({
   content: z.string().min(1),
   threadId: z.string().optional(),
   mentions: z.array(z.string()).default([]),
-  messageType: z.enum(["text", "handoff", "summary", "system"]).default("text"),
+  messageType: z.enum(["text", "handoff", "summary", "system", "delegate", "delegate_result"]).default("text"),
   asTask: z.boolean().default(false),
 })
 

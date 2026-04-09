@@ -1,7 +1,7 @@
 import { readdir, mkdir } from "node:fs/promises"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
-import type { Channel, Message, MessageAuthor, MessageType, ThreadSummary } from "@nexora/shared"
+import type { Channel, ChannelFeishuConfig, Message, MessageAuthor, MessageType, ThreadSummary } from "@nexora/shared"
 import { appendJsonl, readJsonl } from "./jsonl"
 
 export interface CreateChannelInput {
@@ -9,6 +9,8 @@ export interface CreateChannelInput {
   type: "channel" | "dm"
   members: string[]
   dmAgent?: string
+  projectDir?: string
+  feishu?: ChannelFeishuConfig
 }
 
 export interface AddMessageInput {
@@ -48,6 +50,8 @@ export class ChannelStore {
       type: input.type,
       members: input.members,
       dmAgent: input.dmAgent,
+      projectDir: input.projectDir,
+      feishu: input.feishu,
       createdAt: new Date().toISOString(),
       archived: false,
     }
