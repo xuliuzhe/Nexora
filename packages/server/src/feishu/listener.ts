@@ -73,6 +73,7 @@ export class FeishuListener {
       '--event-types', 'im.message.receive_v1',
       '--compact',
       '--quiet',
+      '--force',
     ], {
       stdio: ['ignore', 'pipe', 'pipe'],
     })
@@ -156,11 +157,14 @@ export class FeishuListener {
         }
       }
 
+      // 剥离飞书 @mention 标记（保留纯文本，允许用户用 @agentName 纯文本路由）
+      const cleanContent = this.stripFeishuMentions(content, msg.mentions)
+
       console.log(`[feishu-listener] Message from Feishu: chatId=${msg.chat_id}, channelId=${channelId}`)
-      console.log(`[feishu-listener] Content: ${content.slice(0, 100)}${content.length > 100 ? '...' : ''}`)
+      console.log(`[feishu-listener] Content: ${cleanContent.slice(0, 100)}${cleanContent.length > 100 ? '...' : ''}`)
 
       // 创建消息并触发 Agent
-      await this.channelService.handleMessage(channelId, content)
+      await this.channelService.handleMessage(channelId, cleanContent)
     } catch (err) {
       console.error(`[feishu-listener] Failed to handle message:`, err)
     }
@@ -187,6 +191,21 @@ export class FeishuListener {
     }
 
     return false
+  }
+
+  /**
+   * 剥离飞书 @mention 标记（@Name）
+   * 飞书 mentions 数组中的用户都是飞书用户/机器人，不是 Nexora agent
+   * 剥离后，用户用纯文本 @agentName 仍可路由到 Nexora agent
+   */
+  private stripFeishuMentions(content: string, mentions?: Array<{ id: string; name: string }>): string {
+    if (!mentions || mentions.length === 0) return content
+    let result = content
+    for (const mention of mentions) {
+      // 简单字符串替换，避免正则特殊字符问题
+      result = result.split(`@${mention.name}`).join('')
+    }
+    return result.trim()
   }
 
   /**

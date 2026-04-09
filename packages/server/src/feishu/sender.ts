@@ -33,14 +33,12 @@ export async function sendFeishuMessage(opts: SendMessageOptions): Promise<SendM
   const { chatId, content } = opts
 
   try {
-    // 转义内容中的特殊字符（用于 shell）
-    const escapedContent = content
-      .replace(/\\/g, "\\\\")
-      .replace(/'/g, "'\\''")
+    // 转义内容中的特殊字符（用于 shell 单引号包裹）
+    const escapedContent = content.replace(/'/g, "'\\''")
 
     // lark-cli im +messages-send 命令
-    // --as bot 表示以机器人身份发送
-    const command = `lark-cli im +messages-send --chat-id '${chatId}' --text '${escapedContent}' --as bot`
+    // --markdown 会自动转换为 post 富文本格式，支持 Markdown 渲染
+    const command = `lark-cli im +messages-send --chat-id '${chatId}' --markdown '${escapedContent}' --as bot`
 
     console.log(`[feishu] Sending message to chat ${chatId}`)
     const { stdout, stderr } = await execAsync(command, { timeout: 30_000 })
@@ -77,6 +75,5 @@ export async function sendFeishuMessage(opts: SendMessageOptions): Promise<SendM
 // ---------------------------------------------------------------------------
 
 export function formatAgentMessage(agentName: string, content: string): string {
-  // 简单格式化，可以后续扩展为富文本卡片
-  return `【${agentName}】\n${content}`
+  return `**${agentName}**\n\n${content}`
 }

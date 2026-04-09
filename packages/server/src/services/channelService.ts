@@ -6,7 +6,7 @@ import { buildSystemPrompt, resolveModel } from "./agentRunner.js";
 import { runAgentQuery } from "./sdkAgent.js";
 import type { HandoffTracker } from "./handoff.js";
 import { parseMentions, type AgentNameMapping } from "./mentionParser.js";
-import { dispatchMessage } from "./dispatcher.js";
+import { dispatchMessage, inferTarget } from "./dispatcher.js";
 import { broadcast } from "../routes/ws.js";
 import { loadAgent, loadAllAgents } from "../agent/loader.js";
 import { TaskPlanner, type MentionedAgent } from "./taskPlanner.js";
@@ -202,7 +202,11 @@ export class ChannelService {
 
     // --- Normal dispatch ---
     const agentMembers = channel.members.filter((m) => m !== "user");
-    const memberStatuses = agentMembers.map((name) => ({ name, status: "idle" as const }));
+    const memberStatuses = agentMembers.map((name) => ({
+      name,
+      status: "idle" as const,
+      description: allAgents.get(name)?.config.description,
+    }));
     const dispatch = dispatchMessage({ content, mentions, threadAgent: undefined, members: memberStatuses });
 
     const targets = channel.type === "dm" && channel.dmAgent
@@ -216,7 +220,27 @@ export class ChannelService {
         });
       }
     } else if (dispatch.rule === "infer") {
-      console.log(`[channel-service] Channel ${channelId}: rule=infer, no LLM router yet`);
+      const cheapSettings = this.deps.llmSettings.cheap;
+      ;(async () => {
+        let target: string | null = null;
+        if (cheapSettings) {
+          try {
+            target = await inferTarget(content, memberStatuses, cheapSettings);
+            if (target) {
+              console.log(`[channel-service] LLM infer routed to ${target}`);
+            }
+          } catch (err) {
+            console.error(`[channel-service] LLM routing failed, falling back:`, err);
+          }
+        }
+        // Fallback: first member
+        target = target ?? memberStatuses[0]?.name ?? null;
+        if (target) {
+          this.executeAgentCore(channelId, target, {}).catch((err) => {
+            console.error(`[channel-service] Agent ${target} reply failed:`, err);
+          });
+        }
+      })();
     }
 
     return message;

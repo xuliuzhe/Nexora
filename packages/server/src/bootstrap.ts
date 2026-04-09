@@ -26,6 +26,7 @@ interface NexoraSettings {
   cheap?: ModelSettings;
   standard?: ModelSettings;
   expensive?: ModelSettings;
+  claudeCodePath?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -92,13 +93,14 @@ function buildModelConfig(settings: NexoraSettings | null): ModelConfig {
   };
 }
 
-function buildLLMSettings(settings: NexoraSettings | null): LLMSettings {
+function buildLLMSettings(settings: NexoraSettings | null, modelConfig: ModelConfig): LLMSettings {
   const result: LLMSettings = {};
   for (const tier of ["cheap", "standard", "expensive"] as const) {
     const s = settings?.[tier];
     const apiKey = s?.apiKey ?? process.env.ANTHROPIC_API_KEY;
-    if (apiKey && s?.model) {
-      result[tier] = { apiKey, baseUrl: s.baseUrl, model: s.model };
+    const model = s?.model ?? modelConfig[tier]; // 兜底用 modelConfig（含环境变量和默认值）
+    if (apiKey && model) {
+      result[tier] = { apiKey, baseUrl: s?.baseUrl, model };
     }
   }
   return result;
@@ -133,9 +135,14 @@ export async function bootstrap(): Promise<BootstrapResult> {
   // 1. Load settings
   const fileSettings = await loadSettingsFile();
 
+  // 1.5. Apply claudeCodePath from settings if not set via env
+  if (fileSettings?.claudeCodePath && !process.env.CLAUDE_CODE_PATH) {
+    process.env.CLAUDE_CODE_PATH = fileSettings.claudeCodePath;
+  }
+
   // 2. Build model config
   const modelConfig = buildModelConfig(fileSettings);
-  const llmSettings = buildLLMSettings(fileSettings);
+  const llmSettings = buildLLMSettings(fileSettings, modelConfig);
   console.log(
     `[bootstrap] 模型配置: cheap=${modelConfig.cheap}, standard=${modelConfig.standard}`,
   );
