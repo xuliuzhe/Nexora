@@ -24,6 +24,11 @@ import {
   PROTECT_LAST_N,
 } from "../context/index.js";
 import type { CostTracker } from "../cost/tracker.js";
+import {
+  buildMembersBlock,
+  type ChannelMember,
+  MAX_DELEGATE_DEPTH,
+} from "./delegateTool.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -90,6 +95,12 @@ export class ChannelService {
   private taskOrchestrator: TaskOrchestrator | null = null;
   /** Session-level todo stores per channel */
   private todoStores = new Map<string, TodoStore>();
+
+  /** Maximum delegation depth for @mention chains (legacy mode) */
+  private static readonly MAX_CHAIN_DEPTH = 3;
+
+  /** Maximum delegation depth for delegate tool */
+  private static readonly MAX_DELEGATE_DEPTH = MAX_DELEGATE_DEPTH;
 
   constructor(private readonly deps: ChannelServiceDeps) {}
 
@@ -237,13 +248,21 @@ export class ChannelService {
   // Private: core agent execution via Claude Agent SDK
   // ---------------------------------------------------------------------------
 
-  private static readonly MAX_CHAIN_DEPTH = 3;
-
   private async executeAgentCore(
     channelId: string,
     agentName: string,
-    opts: { threadId?: string; task?: Task; chainDepth?: number },
+    opts: {
+      threadId?: string;
+      task?: Task;
+      chainDepth?: number;
+      delegateDepth?: number;      // Delegation depth for delegate tool
+      delegatedBy?: string;        // Who delegated this task
+      delegateTask?: string;       // Task description from delegation
+    },
   ): Promise<string | null> {
+    const channel = await this.deps.channelStore.get(channelId);
+    if (!channel) throw new Error(`Channel ${channelId} not found`);
+
     const agent = await loadAgent(this.deps.agentsDir, agentName);
     const modelTier = agent.config.model;
     const modelId = resolveModel(modelTier, this.deps.modelConfig);
@@ -260,11 +279,29 @@ export class ChannelService {
     const memoryStore = new MemoryStore(agent.memoryDir, { globalUserPath });
     await memoryStore.load();
 
+    // Build channel members list for delegation
+    const allAgents = await loadAllAgents(this.deps.agentsDir);
+    const channelMembers: ChannelMember[] = [];
+    for (const memberName of channel.members) {
+      if (memberName === "user") continue;
+      const memberAgent = allAgents.get(memberName);
+      if (memberAgent) {
+        channelMembers.push({
+          name: memberName,
+          displayName: memberAgent.config.displayName ?? memberAgent.config.name,
+          description: memberAgent.config.description,
+        });
+      }
+    }
+    const membersBlock = buildMembersBlock(channelMembers, agentName);
+
     // Build system prompt
     const promptCtx: PromptContext = {
       skillsBlock,
       memoryBlock: memoryStore.getSystemPromptBlock("memory") ?? undefined,
       userProfileBlock: memoryStore.getSystemPromptBlock("user") ?? undefined,
+      membersBlock: membersBlock || undefined,
+      delegateDepth: opts.delegateDepth,
     };
     if (todoBlock) {
       promptCtx.todoBlock = todoBlock;
@@ -327,13 +364,24 @@ export class ChannelService {
     // Build prompt string
     let prompt = buildPromptFromMessages(recentMessages, agentName);
 
-    // On the final round, inject conclusion directive
-    const depth = opts.chainDepth ?? 0;
-    if (depth >= ChannelService.MAX_CHAIN_DEPTH - 1) {
+    // If this is a delegated task, prepend the task description
+    if (opts.delegatedBy && opts.delegateTask) {
+      prompt = `[委托任务 - 来自 ${opts.delegatedBy}]\n${opts.delegateTask}\n\n---\n\n${prompt}`;
+    }
+
+    // On the final round of @mention chain, inject conclusion directive
+    const chainDepth = opts.chainDepth ?? 0;
+    if (chainDepth >= ChannelService.MAX_CHAIN_DEPTH - 1) {
       prompt += "\n\n[系统提示：这是本轮讨论的最后一轮，请总结讨论要点，给出明确结论和下一步行动建议。不要再 @其他人继续讨论。]";
     }
 
-    console.log(`[channel-service] SDK query for ${agentName}, model=${modelId}`);
+    // On delegation depth limit, inject completion directive
+    const delegateDepth = opts.delegateDepth ?? 0;
+    if (delegateDepth >= ChannelService.MAX_DELEGATE_DEPTH) {
+      prompt += "\n\n[系统提示：已达到最大委托深度，请直接完成当前任务并返回结果，不要再委托给他人。]";
+    }
+
+    console.log(`[channel-service] SDK query for ${agentName}, model=${modelId}, delegateDepth=${delegateDepth}`);
     broadcast({ type: "agent_status", agentName, status: "busy" });
 
     try {
@@ -345,7 +393,7 @@ export class ChannelService {
         agentName,
         systemPrompt,
         model: modelId,
-        maxTurns: opts.task ? 30 : 5,
+        maxTurns: opts.task ? 30 : (opts.delegatedBy ? 20 : 5),
         tools,
       });
 
@@ -371,12 +419,17 @@ export class ChannelService {
       }
 
       // Save agent reply
-      const allAgents = await loadAllAgents(this.deps.agentsDir);
       const agentMappings: AgentNameMapping[] = [...allAgents.values()].map((a) => ({
         dirName: a.dirName,
         displayName: a.config.displayName ?? a.config.name,
       }));
       const replyMentions = parseMentions(textContent, agentMappings);
+
+      // Determine message type based on context
+      let messageType: string | undefined;
+      if (opts.delegatedBy) {
+        messageType = "delegate_result";
+      }
 
       const reply = await this.deps.channelStore.addMessage(channelId, {
         author: {
@@ -388,34 +441,86 @@ export class ChannelService {
         content: textContent,
         mentions: replyMentions,
         threadId: opts.threadId,
-        metadata: opts.task ? { taskId: opts.task.id } : undefined,
+        messageType,
+        metadata: {
+          ...(opts.task ? { taskId: opts.task.id } : {}),
+          ...(opts.delegatedBy ? { delegatedBy: opts.delegatedBy, delegateDepth } : {}),
+        },
       });
 
       broadcast({ type: "channel_message", channelId, message: reply });
       console.log(`[channel-service] Agent ${agentName} replied (${textContent.length} chars)`);
 
-      // Trigger @mentioned agents in reply (with depth limit)
-      const depth = opts.chainDepth ?? 0;
-      if (replyMentions.length > 0 && depth < ChannelService.MAX_CHAIN_DEPTH) {
-        const channel = await this.deps.channelStore.get(channelId);
+      // Trigger @mentioned agents in reply (with depth limit) - legacy behavior
+      // Note: In delegation mode, we use delegate tool instead of @mention chains
+      if (replyMentions.length > 0 && chainDepth < ChannelService.MAX_CHAIN_DEPTH && !opts.delegatedBy) {
         const memberSet = new Set(channel?.members ?? []);
         const mentionedAgents = replyMentions.filter(
           (m) => m !== agentName && memberSet.has(m),
         );
         for (const target of mentionedAgents) {
-          console.log(`[channel-service] Agent ${agentName} @mentioned ${target}, triggering reply (depth ${depth + 1}/${ChannelService.MAX_CHAIN_DEPTH})`);
-          this.executeAgentCore(channelId, target, { threadId: opts.threadId, chainDepth: depth + 1 }).catch((err) => {
+          console.log(`[channel-service] Agent ${agentName} @mentioned ${target}, triggering reply (depth ${chainDepth + 1}/${ChannelService.MAX_CHAIN_DEPTH})`);
+          this.executeAgentCore(channelId, target, { threadId: opts.threadId, chainDepth: chainDepth + 1 }).catch((err) => {
             console.error(`[channel-service] Triggered agent ${target} reply failed:`, err);
           });
         }
-      } else if (replyMentions.length > 0) {
-        console.log(`[channel-service] Agent ${agentName} @mentioned others but chain depth ${depth} reached limit, stopping`);
+      } else if (replyMentions.length > 0 && !opts.delegatedBy) {
+        console.log(`[channel-service] Agent ${agentName} @mentioned others but chain depth ${chainDepth} reached limit, stopping`);
       }
 
       return textContent;
     } finally {
       broadcast({ type: "agent_status", agentName, status: "idle" });
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Public: Execute delegation (called by delegate tool)
+  // ---------------------------------------------------------------------------
+
+  async executeDelegation(
+    channelId: string,
+    targetAgent: string,
+    task: string,
+    delegatedBy: string,
+    delegateDepth: number,
+  ): Promise<string> {
+    // Check depth limit
+    if (delegateDepth >= ChannelService.MAX_DELEGATE_DEPTH) {
+      return `错误：已达到最大委托深度 (${ChannelService.MAX_DELEGATE_DEPTH})，无法继续委托。请直接完成任务。`;
+    }
+
+    // Post delegation message to channel
+    const allAgents = await loadAllAgents(this.deps.agentsDir);
+    const targetAgentInfo = allAgents.get(targetAgent);
+    const delegatorInfo = allAgents.get(delegatedBy);
+
+    const delegatorName = delegatorInfo?.config.displayName ?? delegatorInfo?.config.name ?? delegatedBy;
+    const targetName = targetAgentInfo?.config.displayName ?? targetAgentInfo?.config.name ?? targetAgent;
+
+    const delegateMsg = await this.deps.channelStore.addMessage(channelId, {
+      author: { type: "system", name: "system" },
+      content: `→ **${delegatorName}** 委托 **${targetName}**：${task.slice(0, 100)}${task.length > 100 ? '...' : ''}`,
+      messageType: "delegate",
+      mentions: [targetAgent],
+      metadata: {
+        delegatedBy,
+        delegateDepth,
+        fullTask: task,
+      },
+    });
+    broadcast({ type: "channel_message", channelId, message: delegateMsg });
+
+    console.log(`[channel-service] Delegation: ${delegatedBy} → ${targetAgent} (depth ${delegateDepth + 1})`);
+
+    // Execute the target agent with delegation context
+    const result = await this.executeAgentCore(channelId, targetAgent, {
+      delegateDepth: delegateDepth + 1,
+      delegatedBy: delegatorName,
+      delegateTask: task,
+    });
+
+    return result ?? "(无返回结果)";
   }
 
   // ---------------------------------------------------------------------------

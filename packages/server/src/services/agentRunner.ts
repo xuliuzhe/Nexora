@@ -14,6 +14,8 @@ export interface PromptContext {
   memoryBlock?: string // Pre-built memory block (frozen snapshot)
   userProfileBlock?: string // Pre-built user profile block (frozen snapshot)
   todoBlock?: string // Current todo list (from TodoStore.formatForInjection)
+  membersBlock?: string // Channel members for delegation
+  delegateDepth?: number // Current delegation depth
 }
 
 export interface ModelConfig {
@@ -60,7 +62,24 @@ export function buildSystemPrompt(agent: LoadedAgent, ctx: PromptContext): strin
   sections.push(`## Collaboration
 你在多人频道，其他 Agent 会看到你的消息。
 - 别人说过的不重复，只补充自己专业的部分
-- 不涉及你的专长就简短回应或不说话`)
+- 不涉及你的专长就简短回应或不说话
+- 需要他人帮助时，使用 delegate 工具委托任务，不要用 @mention`)
+
+  // 2.6. Channel Members (for delegation)
+  if (ctx.membersBlock && ctx.membersBlock.trim().length > 0) {
+    sections.push(ctx.membersBlock)
+  }
+
+  // 2.7. Delegation depth warning
+  if (ctx.delegateDepth !== undefined && ctx.delegateDepth > 0) {
+    const remaining = 5 - ctx.delegateDepth
+    if (remaining <= 2) {
+      sections.push(`## ⚠️ 委托深度提醒
+当前委托深度: ${ctx.delegateDepth}/5
+剩余可委托次数: ${remaining}
+请尽快完成任务并返回结果，避免继续委托。`)
+    }
+  }
 
   // 3. Instructions (AGENT.md content)
   const instructions = agent.instructions.trim()
