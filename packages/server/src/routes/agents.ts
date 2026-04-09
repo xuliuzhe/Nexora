@@ -66,9 +66,11 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
 
     await mkdir(join(agentDir, "memory"), { recursive: true });
 
-    const config = AgentConfigSchema.parse(body);
+    // 分离 systemPrompt 和其他配置字段
+    const { systemPrompt, ...configFields } = body;
+    const config = AgentConfigSchema.parse(configFields);
     await writeFile(join(agentDir, "agent.yaml"), toYaml(config), "utf-8");
-    await writeFile(join(agentDir, "AGENT.md"), "", "utf-8");
+    await writeFile(join(agentDir, "AGENT.md"), systemPrompt || "", "utf-8");
     await writeFile(join(agentDir, "memory", "MEMORY.md"), "", "utf-8");
 
     return c.json(config, 201);

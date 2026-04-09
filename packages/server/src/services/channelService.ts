@@ -11,6 +11,19 @@ import { broadcast } from "../routes/ws.js";
 import { loadAgent, loadAllAgents } from "../agent/loader.js";
 import { TaskPlanner, type MentionedAgent } from "./taskPlanner.js";
 import { TaskOrchestrator } from "./taskOrchestrator.js";
+import { buildSkillsPromptBlock } from "../skills/tools.js";
+import { TodoStore } from "../planning/index.js";
+import { MemoryStore } from "../memory/index.js";
+import { getMemoryDir } from "../storage/paths.js";
+import { join } from "node:path";
+import {
+  estimateTokens,
+  estimateMessagesTokens,
+  getModelContextLimit,
+  COMPRESSION_THRESHOLD,
+  PROTECT_LAST_N,
+} from "../context/index.js";
+import type { CostTracker } from "../cost/tracker.js";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -23,6 +36,7 @@ export interface ChannelServiceDeps {
   modelConfig: ModelConfig;
   llmSettings: LLMSettings;
   handoffTracker: HandoffTracker;
+  costTracker?: CostTracker;
 }
 
 // ---------------------------------------------------------------------------
@@ -74,8 +88,20 @@ function getToolsByAgentName(agentName: string, isTask: boolean): string[] {
 export class ChannelService {
   private taskPlanner: TaskPlanner | null = null;
   private taskOrchestrator: TaskOrchestrator | null = null;
+  /** Session-level todo stores per channel */
+  private todoStores = new Map<string, TodoStore>();
 
   constructor(private readonly deps: ChannelServiceDeps) {}
+
+  /** Get or create a TodoStore for a channel */
+  private getTodoStore(channelId: string): TodoStore {
+    let store = this.todoStores.get(channelId);
+    if (!store) {
+      store = new TodoStore();
+      this.todoStores.set(channelId, store);
+    }
+    return store;
+  }
 
   setOrchestration(planner: TaskPlanner, orchestrator: TaskOrchestrator): void {
     this.taskPlanner = planner;
@@ -95,7 +121,7 @@ export class ChannelService {
     const allAgents = await loadAllAgents(this.deps.agentsDir);
     const agentMappings: AgentNameMapping[] = [...allAgents.values()].map((a) => ({
       dirName: a.dirName,
-      displayName: a.config.name,
+      displayName: a.config.displayName ?? a.config.name,
     }));
     const mentions = parseMentions(content, agentMappings);
 
@@ -167,23 +193,38 @@ export class ChannelService {
     const allAgents = await loadAllAgents(this.deps.agentsDir);
     const agentMappings: AgentNameMapping[] = [...allAgents.values()].map((a) => ({
       dirName: a.dirName,
-      displayName: a.config.name,
+      displayName: a.config.displayName ?? a.config.name,
     }));
-    const mentions = parseMentions(content, agentMappings);
+    let mentions = parseMentions(content, agentMappings);
+
+    // If no mention, auto-mention the last agent who replied in thread
+    let finalContent = content;
+    if (mentions.length === 0) {
+      const threadMsgs = await this.deps.channelStore.getThreadMessages(channelId, threadId);
+      const lastAgentMsg = [...threadMsgs].reverse().find((m) => m.author.type === "agent");
+      if (lastAgentMsg) {
+        const agentMapping = agentMappings.find((a) => a.dirName === lastAgentMsg.author.name);
+        const displayName = agentMapping?.displayName ?? lastAgentMsg.author.name;
+        finalContent = `@${displayName} ${content}`;
+        mentions = [lastAgentMsg.author.name];
+      }
+    }
 
     const message = await this.deps.channelStore.addMessage(channelId, {
       author: { type: "user", name: "user" },
-      content,
+      content: finalContent,
       mentions,
       threadId,
     });
     broadcast({ type: "channel_message", channelId, message });
 
-    const threadMsgs = await this.deps.channelStore.getThreadMessages(channelId, threadId);
-    const agentMsg = threadMsgs.find((m) => m.author.type === "agent");
-    const target = agentMsg?.author.name;
+    // Determine which agents to trigger
+    const memberSet = new Set(channel.members);
+    const targets = mentions.filter((m) => memberSet.has(m));
 
-    if (target) {
+    // Trigger all target agents
+    for (const target of targets) {
+      console.log(`[channel-service] Thread reply triggering agent: ${target}`);
       this.executeAgentCore(channelId, target, { threadId }).catch((err) => {
         console.error(`[channel-service] Thread reply from ${target} failed:`, err);
       });
@@ -207,8 +248,27 @@ export class ChannelService {
     const modelTier = agent.config.model;
     const modelId = resolveModel(modelTier, this.deps.modelConfig);
 
+    // Build skills index block (token-efficient, cached per request)
+    const skillsBlock = await buildSkillsPromptBlock();
+
+    // Get todo state for this channel
+    const todoStore = this.getTodoStore(channelId);
+    const todoBlock = todoStore.formatForInjection();
+
+    // Load memory: agent-specific MEMORY.md + global USER.md
+    const globalUserPath = join(getMemoryDir(), "USER.md");
+    const memoryStore = new MemoryStore(agent.memoryDir, { globalUserPath });
+    await memoryStore.load();
+
     // Build system prompt
-    const promptCtx: PromptContext = {};
+    const promptCtx: PromptContext = {
+      skillsBlock,
+      memoryBlock: memoryStore.getSystemPromptBlock("memory") ?? undefined,
+      userProfileBlock: memoryStore.getSystemPromptBlock("user") ?? undefined,
+    };
+    if (todoBlock) {
+      promptCtx.todoBlock = todoBlock;
+    }
     if (opts.task) {
       promptCtx.taskTitle = opts.task.title;
       promptCtx.taskDescription = opts.task.description;
@@ -216,11 +276,55 @@ export class ChannelService {
     }
     const systemPrompt = buildSystemPrompt(agent, promptCtx);
 
-    // Fetch recent messages and build prompt string
-    const recentMessages = opts.threadId
+    // Fetch recent messages
+    let recentMessages = opts.threadId
       ? await this.deps.channelStore.getThreadMessages(channelId, opts.threadId)
-      : await this.deps.channelStore.getMainMessages(channelId, { limit: 50 });
+      : await this.deps.channelStore.getMainMessages(channelId, { limit: 100 });
 
+    // Check if context compression is needed
+    const systemPromptTokens = estimateTokens(systemPrompt);
+    const messagesTokens = estimateMessagesTokens(recentMessages);
+    const contextLimit = getModelContextLimit(modelId);
+    const usageRatio = (systemPromptTokens + messagesTokens) / contextLimit;
+
+    if (usageRatio >= COMPRESSION_THRESHOLD && recentMessages.length > PROTECT_LAST_N) {
+      console.log(
+        `[channel-service] Context compression needed: ${Math.round(usageRatio * 100)}% of limit`,
+      );
+      // Simple compression: keep last N messages, summarize the rest into a header
+      const toCompress = recentMessages.slice(0, -PROTECT_LAST_N);
+      const toKeep = recentMessages.slice(-PROTECT_LAST_N);
+
+      // Build a simple summary (without LLM call to avoid recursion)
+      const summaryParts = [
+        `[对话历史摘要 - ${toCompress.length} 条消息已压缩]`,
+        `参与者: ${[...new Set(toCompress.map((m) => m.author.displayName ?? m.author.name))].join(", ")}`,
+        `时间范围: ${toCompress[0]?.createdAt.slice(0, 10)} ~ ${toCompress[toCompress.length - 1]?.createdAt.slice(0, 10)}`,
+      ];
+
+      // Extract key topics from compressed messages (simple keyword extraction)
+      const allContent = toCompress.map((m) => m.content).join(" ");
+      if (allContent.length > 200) {
+        summaryParts.push(`主要内容: ${allContent.slice(0, 200)}...`);
+      }
+
+      const summaryMessage: Message = {
+        id: `summary-${Date.now()}`,
+        channelId,
+        author: { type: "system", name: "system" },
+        content: summaryParts.join("\n"),
+        messageType: "summary",
+        mentions: [],
+        createdAt: new Date().toISOString(),
+      };
+
+      recentMessages = [summaryMessage, ...toKeep];
+      console.log(
+        `[channel-service] Compressed ${toCompress.length + toKeep.length} → ${recentMessages.length} messages`,
+      );
+    }
+
+    // Build prompt string
     let prompt = buildPromptFromMessages(recentMessages, agentName);
 
     // On the final round, inject conclusion directive
@@ -245,6 +349,21 @@ export class ChannelService {
         tools,
       });
 
+      // Record cost if usage data is available
+      if (result.usage && this.deps.costTracker) {
+        const today = new Date().toISOString().slice(0, 10);
+        await this.deps.costTracker.record({
+          date: today,
+          model: result.usage.model,
+          provider: "anthropic",
+          inputTokens: result.usage.inputTokens,
+          outputTokens: result.usage.outputTokens,
+          cost: result.usage.totalCostUsd,
+          source: `agent:${agentName}`,
+        });
+        console.log(`[channel-service] Recorded cost: $${result.usage.totalCostUsd.toFixed(6)} for ${agentName}`);
+      }
+
       const textContent = result.text;
       if (!textContent.trim()) {
         console.log(`[channel-service] Agent ${agentName} returned empty response`);
@@ -255,7 +374,7 @@ export class ChannelService {
       const allAgents = await loadAllAgents(this.deps.agentsDir);
       const agentMappings: AgentNameMapping[] = [...allAgents.values()].map((a) => ({
         dirName: a.dirName,
-        displayName: a.config.name,
+        displayName: a.config.displayName ?? a.config.name,
       }));
       const replyMentions = parseMentions(textContent, agentMappings);
 
@@ -263,7 +382,7 @@ export class ChannelService {
         author: {
           type: "agent",
           name: agentName,
-          displayName: agent.config.name,
+          displayName: agent.config.displayName ?? agent.config.name,
           description: agent.config.description,
         },
         content: textContent,
@@ -308,7 +427,7 @@ export class ChannelService {
 
     const allAgents = await loadAllAgents(this.deps.agentsDir);
     const agent = allAgents.get(task.assignee);
-    const displayName = agent?.config.name ?? task.assignee;
+    const displayName = agent?.config.displayName ?? agent?.config.name ?? task.assignee;
 
     const sysMsg = await this.deps.channelStore.addMessage(channelId, {
       author: { type: "system", name: "system" },

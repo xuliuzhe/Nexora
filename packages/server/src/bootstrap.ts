@@ -156,6 +156,9 @@ export async function bootstrap(): Promise<BootstrapResult> {
   // 6. Create HandoffTracker
   const handoffTracker = new HandoffTracker();
 
+  // 6.5. Create CostTracker
+  const costTracker = new CostTracker();
+
   // 7. Create ChannelService
   const channelService = new ChannelService({
     channelStore,
@@ -164,6 +167,7 @@ export async function bootstrap(): Promise<BootstrapResult> {
     modelConfig,
     llmSettings,
     handoffTracker,
+    costTracker,
   });
 
   // 7.5. Create TaskPlanner + TaskOrchestrator and wire into ChannelService
@@ -172,10 +176,7 @@ export async function bootstrap(): Promise<BootstrapResult> {
   const taskOrchestrator = new TaskOrchestrator(taskStore);
   channelService.setOrchestration(taskPlanner, taskOrchestrator);
 
-  // 8. Create CostTracker
-  const costTracker = new CostTracker();
-
-  // 9. Ensure default channels
+  // 8. Ensure default channels
   await ensureDefaultChannels(channelStore, agentNames);
 
   console.log("[bootstrap] 初始化完成");

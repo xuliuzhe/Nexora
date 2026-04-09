@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { MessageItem, type MessageData } from "./MessageItem";
 
 interface MessageListProps {
@@ -6,6 +7,33 @@ interface MessageListProps {
 }
 
 export function MessageList({ messages, onOpenThread }: MessageListProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const prevMsgCountRef = useRef(0);
+
+  // 滚动到底部
+  useEffect(() => {
+    if (!containerRef.current || messages.length === 0) return;
+
+    const el = containerRef.current;
+    const prevCount = prevMsgCountRef.current;
+    const isNewSession = prevCount === 0; // 初次加载或切换频道
+    const hasNewMessage = messages.length > prevCount;
+    const isNearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 150;
+
+    // 初次加载时立即滚动，新消息时仅在底部附近才滚动
+    if (isNewSession || (hasNewMessage && isNearBottom)) {
+      el.scrollTop = el.scrollHeight;
+    }
+
+    prevMsgCountRef.current = messages.length;
+  }, [messages]);
+
+  // 切换频道时重置计数（首条消息 ID 变化说明换频道了）
+  const firstMsgId = messages[0]?.id;
+  useEffect(() => {
+    prevMsgCountRef.current = 0;
+  }, [firstMsgId]);
+
   if (messages.length === 0) {
     return (
       <div className="flex-1 flex items-center justify-center p-12">
@@ -33,7 +61,7 @@ export function MessageList({ messages, onOpenThread }: MessageListProps) {
   }
 
   return (
-    <div className="flex-1 overflow-y-auto p-6 space-y-6">
+    <div ref={containerRef} className="flex-1 overflow-y-auto p-6 space-y-6">
       {messages.map((msg) => (
         <MessageItem
           key={msg.id}

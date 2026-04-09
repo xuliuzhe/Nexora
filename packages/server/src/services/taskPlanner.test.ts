@@ -179,4 +179,137 @@ describe("TaskPlanner", () => {
       expect(task2.dependsOn).toEqual([task1.id])
     })
   })
+
+  // -------------------------------------------------------------------------
+  // planDetailed — detailed step planning
+  // -------------------------------------------------------------------------
+
+  describe("planDetailed", () => {
+    it("returns simple plan without LLM settings", async () => {
+      const result = await planner.planDetailed("实现用户登录功能")
+
+      expect(result).not.toBeNull()
+      expect(result!.goal).toBe("实现用户登录功能")
+      expect(result!.steps.length).toBeGreaterThanOrEqual(3)
+      expect(result!.totalEstimatedMinutes).toBeGreaterThan(0)
+    })
+
+    it("includes context in simple plan", async () => {
+      const result = await planner.planDetailed(
+        "修复 bug",
+        "在 src/auth.ts 第 45 行",
+      )
+
+      expect(result).not.toBeNull()
+      expect(result!.steps[0].description).toContain("src/auth.ts")
+    })
+
+    it("simple plan has expected structure", async () => {
+      const result = await planner.planDetailed("测试任务")
+
+      expect(result).not.toBeNull()
+      expect(result!.steps[0]).toHaveProperty("title")
+      expect(result!.steps[0]).toHaveProperty("description")
+      expect(result!.steps[0]).toHaveProperty("estimatedMinutes")
+    })
+
+    it("last step has acceptance criteria", async () => {
+      const result = await planner.planDetailed("测试任务")
+
+      expect(result).not.toBeNull()
+      const lastStep = result!.steps[result!.steps.length - 1]
+      expect(lastStep.acceptanceCriteria).toBeDefined()
+      expect(lastStep.acceptanceCriteria!.length).toBeGreaterThan(0)
+    })
+  })
+
+  // -------------------------------------------------------------------------
+  // createTasksFromPlan
+  // -------------------------------------------------------------------------
+
+  describe("createTasksFromPlan", () => {
+    it("creates tasks from detailed plan", async () => {
+      const plan = {
+        goal: "实现功能",
+        steps: [
+          { title: "步骤1", description: "描述1", estimatedMinutes: 2 },
+          { title: "步骤2", description: "描述2", estimatedMinutes: 3 },
+          { title: "步骤3", description: "描述3", estimatedMinutes: 5 },
+        ],
+        totalEstimatedMinutes: 10,
+      }
+
+      const tasks = await planner.createTasksFromPlan(channelId, plan)
+
+      expect(tasks).toHaveLength(3)
+      expect(tasks[0].title).toBe("步骤1")
+      expect(tasks[1].title).toBe("步骤2")
+      expect(tasks[2].title).toBe("步骤3")
+    })
+
+    it("creates sequential dependencies", async () => {
+      const plan = {
+        goal: "实现功能",
+        steps: [
+          { title: "步骤1", description: "描述1", estimatedMinutes: 2 },
+          { title: "步骤2", description: "描述2", estimatedMinutes: 3 },
+        ],
+        totalEstimatedMinutes: 5,
+      }
+
+      const tasks = await planner.createTasksFromPlan(channelId, plan)
+
+      expect(tasks[0].dependsOn).toEqual([])
+      expect(tasks[1].dependsOn).toEqual([tasks[0].id])
+    })
+
+    it("preserves assignee from plan", async () => {
+      const plan = {
+        goal: "实现功能",
+        steps: [
+          { title: "步骤1", description: "描述1", assignee: "programmer", estimatedMinutes: 2 },
+        ],
+        totalEstimatedMinutes: 2,
+      }
+
+      const tasks = await planner.createTasksFromPlan(channelId, plan)
+
+      expect(tasks[0].assignee).toBe("programmer")
+    })
+
+    it("preserves acceptance criteria from plan", async () => {
+      const plan = {
+        goal: "实现功能",
+        steps: [
+          {
+            title: "步骤1",
+            description: "描述1",
+            acceptanceCriteria: ["测试通过", "无错误"],
+            estimatedMinutes: 2,
+          },
+        ],
+        totalEstimatedMinutes: 2,
+      }
+
+      const tasks = await planner.createTasksFromPlan(channelId, plan)
+
+      expect(tasks[0].acceptanceCriteria).toEqual(["测试通过", "无错误"])
+    })
+
+    it("persists tasks to store", async () => {
+      const plan = {
+        goal: "实现功能",
+        steps: [
+          { title: "步骤1", description: "描述1", estimatedMinutes: 2 },
+          { title: "步骤2", description: "描述2", estimatedMinutes: 3 },
+        ],
+        totalEstimatedMinutes: 5,
+      }
+
+      await planner.createTasksFromPlan(channelId, plan)
+
+      const stored = await taskStore.list(channelId)
+      expect(stored).toHaveLength(2)
+    })
+  })
 })

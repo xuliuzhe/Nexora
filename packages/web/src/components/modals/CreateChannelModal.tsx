@@ -132,7 +132,7 @@ export function CreateChannelModal({ agents, onClose, onCreated }: CreateChannel
                         : "bg-green-400"
                     }`}
                   />
-                  <span className="text-sm font-medium">{agent.name}</span>
+                  <span className="text-sm font-medium">{agent.displayName || agent.name}</span>
                 </label>
               ))}
             </div>

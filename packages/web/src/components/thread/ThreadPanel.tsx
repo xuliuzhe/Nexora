@@ -1,47 +1,67 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
+import type { Message } from "@nexora/shared";
+import { MessageItem, type MessageData } from "../chat/MessageItem";
+import { MessageInput } from "../chat/MessageInput";
 
 interface ThreadPanelProps {
   channelName: string;
+  parentMessage: Message;
+  replies: Message[];
+  members: string[];
+  memberDisplayNames: Record<string, string>;
   onClose: () => void;
-  onSendReply?: (content: string) => Promise<unknown>;
-  children: ReactNode;
+  onSendReply: (content: string) => Promise<unknown>;
+}
+
+function toMessageData(msg: Message): MessageData {
+  return {
+    id: msg.id,
+    author: msg.author.displayName ?? msg.author.name,
+    authorType: msg.author.type,
+    authorDescription: msg.author.description,
+    time: new Date(msg.createdAt).toLocaleTimeString("zh-CN", {
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+    content: msg.content,
+    messageType: msg.messageType,
+    threadId: msg.threadId,
+  };
 }
 
 export function ThreadPanel({
   channelName,
+  parentMessage,
+  replies,
+  members,
+  memberDisplayNames,
   onClose,
   onSendReply,
-  children,
 }: ThreadPanelProps) {
-  const [replyText, setReplyText] = useState("");
   const [sending, setSending] = useState(false);
 
-  async function handleSend() {
-    if (!replyText.trim() || !onSendReply) return;
+  async function handleSend(content: string) {
+    if (sending) return;
     setSending(true);
     try {
-      await onSendReply(replyText.trim());
-      setReplyText("");
+      await onSendReply(content);
     } finally {
       setSending(false);
     }
   }
 
-  function handleKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      handleSend();
-    }
-  }
+  const parentData = toMessageData(parentMessage);
+  const replyData = replies.map(toMessageData);
 
   return (
-    <aside className="w-[380px] thick-border-l bg-white flex flex-col shrink-0">
+    <aside className="w-[420px] thick-border-l bg-white flex flex-col shrink-0">
       {/* Header */}
       <div className="h-[60px] thick-border-b px-4 flex items-center justify-between shrink-0">
-        <span className="font-black text-sm">
-          Thread —{" "}
-          <span className="opacity-50 font-medium">#{channelName}</span>
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="material-symbols-outlined text-lg">forum</span>
+          <span className="font-black text-sm">Thread</span>
+          <span className="opacity-50 font-medium text-sm">#{channelName}</span>
+        </div>
         <button
           onClick={onClose}
           className="material-symbols-outlined text-lg thick-border p-0.5 hover:bg-surface-container-high"
@@ -51,39 +71,36 @@ export function ThreadPanel({
       </div>
 
       {/* Thread Content */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-6">{children}</div>
+      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        {/* Parent Message */}
+        <MessageItem message={parentData} />
+
+        {/* Reply Separator */}
+        {replies.length > 0 && (
+          <div className="flex items-center gap-4 py-2">
+            <div className="flex-1 h-[2px] bg-black/10" />
+            <span className="text-[10px] text-gray-500 font-bold uppercase">
+              {replies.length} {replies.length === 1 ? "reply" : "replies"}
+            </span>
+            <div className="flex-1 h-[2px] bg-black/10" />
+          </div>
+        )}
+
+        {/* Replies */}
+        {replyData.map((r) => (
+          <MessageItem key={r.id} message={r} />
+        ))}
+      </div>
 
       {/* Thread Input */}
-      <div className="p-3 thick-border-t bg-white shrink-0">
-        <div className="thick-border p-0 flex flex-col h-20">
-          <input
-            type="text"
-            value={replyText}
-            onChange={(e) => setReplyText(e.target.value)}
-            onKeyDown={handleKeyDown}
-            disabled={sending}
-            className="flex-1 px-3 py-1 text-[11px] focus:outline-none border-none placeholder:text-stone-400"
-            placeholder="Message thread"
-          />
-          <div className="flex items-center justify-between p-1.5 bg-gray-50 border-t border-black/5">
-            <button className="p-0.5 thick-border bg-white">
-              <span className="material-symbols-outlined text-sm">image</span>
-            </button>
-            <button
-              onClick={handleSend}
-              disabled={!replyText.trim() || sending}
-              className={`bg-send-bg thick-border px-4 py-0.5 font-black text-[10px] flex items-center gap-1 ${
-                replyText.trim() ? "hover:bg-active-pink hover:text-white" : "opacity-50"
-              }`}
-            >
-              Send
-              <span className="material-symbols-outlined text-[14px]">
-                send
-              </span>
-            </button>
-          </div>
-        </div>
-      </div>
+      <MessageInput
+        channelName={`thread in #${channelName}`}
+        members={members}
+        memberDisplayNames={memberDisplayNames}
+        onSend={(content) => handleSend(content)}
+        placeholder="Reply in thread..."
+        compact
+      />
     </aside>
   );
 }

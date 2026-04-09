@@ -2,9 +2,10 @@ interface ChatHeaderProps {
   channelName: string;
   memberCount: number;
   onSettings?: () => void;
+  onNewThread?: () => void;
 }
 
-export function ChatHeader({ channelName, memberCount, onSettings }: ChatHeaderProps) {
+export function ChatHeader({ channelName, memberCount, onSettings, onNewThread }: ChatHeaderProps) {
   return (
     <header className="h-[60px] thick-border-b flex items-center px-4 bg-white z-10 shrink-0">
       <div className="flex items-center gap-3 mr-auto">
@@ -12,6 +13,15 @@ export function ChatHeader({ channelName, memberCount, onSettings }: ChatHeaderP
           #
         </div>
         <span className="font-black text-lg">{channelName}</span>
+        {onNewThread && (
+          <button
+            onClick={onNewThread}
+            className="flex items-center gap-1 px-2 py-1 thick-border bg-white hover:bg-surface-container-high text-xs font-bold"
+          >
+            <span className="material-symbols-outlined text-sm">add</span>
+            New Thread
+          </button>
+        )}
       </div>
       <div className="flex items-center gap-2">
         <button className="p-1.5 thick-border bg-white hover:bg-surface-container-high">

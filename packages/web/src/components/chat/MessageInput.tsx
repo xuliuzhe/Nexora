@@ -5,9 +5,20 @@ interface MessageInputProps {
   members?: string[];
   memberDisplayNames?: Record<string, string>;
   onSend: (content: string, asTask: boolean) => void;
+  placeholder?: string;
+  compact?: boolean;
+  hideTaskToggle?: boolean;
 }
 
-export function MessageInput({ channelName, members = [], memberDisplayNames = {}, onSend }: MessageInputProps) {
+export function MessageInput({
+  channelName,
+  members = [],
+  memberDisplayNames = {},
+  onSend,
+  placeholder,
+  compact,
+  hideTaskToggle,
+}: MessageInputProps) {
   const [content, setContent] = useState("");
   const [asTask, setAsTask] = useState(false);
   const [showMentions, setShowMentions] = useState(false);
@@ -96,15 +107,15 @@ export function MessageInput({ channelName, members = [], memberDisplayNames = {
         </div>
       )}
 
-      <div className="thick-border p-0 flex flex-col h-28">
+      <div className={`thick-border p-0 flex flex-col ${compact ? "h-20" : "h-28"}`}>
         <input
           ref={inputRef}
           type="text"
           value={content}
           onChange={handleChange}
           onKeyDown={handleKeyDown}
-          className="flex-1 px-4 py-2 text-sm focus:outline-none border-none placeholder:text-stone-400"
-          placeholder={`Message #${channelName}`}
+          className={`flex-1 px-4 ${compact ? "py-1 text-xs" : "py-2 text-sm"} focus:outline-none border-none placeholder:text-stone-400`}
+          placeholder={placeholder ?? `Message #${channelName}`}
         />
         <div className="flex items-center justify-between p-2 thick-border-t bg-gray-50">
           <div className="flex gap-2">
@@ -113,15 +124,17 @@ export function MessageInput({ channelName, members = [], memberDisplayNames = {
             </button>
           </div>
           <div className="flex items-center gap-3">
-            <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
-              <input
-                type="checkbox"
-                checked={asTask}
-                onChange={(e) => setAsTask(e.target.checked)}
-                className="border-2 border-black rounded-none w-4 h-4"
-              />
-              As Task
-            </label>
+            {!hideTaskToggle && (
+              <label className="flex items-center gap-2 text-xs font-bold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={asTask}
+                  onChange={(e) => setAsTask(e.target.checked)}
+                  className="border-2 border-black rounded-none w-4 h-4"
+                />
+                As Task
+              </label>
+            )}
             <button
               onClick={handleSend}
               disabled={!content.trim()}

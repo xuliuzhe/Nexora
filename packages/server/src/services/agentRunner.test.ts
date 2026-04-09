@@ -67,7 +67,7 @@ describe("buildSystemPrompt", () => {
     const agent = makeAgent({ memory: "" })
     const result = buildSystemPrompt(agent, {})
     expect(result).toContain("## Memory")
-    expect(result).toContain("use write_file to save learnings here")
+    expect(result).toContain("use memory tool to save learnings")
   })
 
   it("includes Current Task section with title and description", () => {
@@ -124,12 +124,28 @@ describe("buildSystemPrompt", () => {
     expect(result).not.toContain("## Handoff Context")
   })
 
+  it("includes Session Tasks when todoBlock is provided", () => {
+    const agent = makeAgent()
+    const result = buildSystemPrompt(agent, {
+      todoBlock: "○ [1] First task\n▶ [2] Working on this",
+    })
+    expect(result).toContain("## Session Tasks")
+    expect(result).toContain("○ [1] First task")
+    expect(result).toContain("▶ [2] Working on this")
+  })
+
+  it("omits Session Tasks when todoBlock is empty", () => {
+    const agent = makeAgent()
+    const result = buildSystemPrompt(agent, { todoBlock: "" })
+    expect(result).not.toContain("## Session Tasks")
+  })
+
   it("trims whitespace before checking if instructions/memory are empty", () => {
     const agent = makeAgent({ instructions: "   \n  ", memory: "\t" })
     const result = buildSystemPrompt(agent, {})
     expect(result).not.toContain("## Instructions")
     expect(result).toContain("## Memory")
-    expect(result).toContain("use write_file to save learnings here")
+    expect(result).toContain("use memory tool to save learnings")
   })
 })
 

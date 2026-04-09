@@ -16,6 +16,8 @@ export interface ChannelRouteDeps {
 
 const UpdateChannelSchema = z.object({
   name: z.string().min(1).optional(),
+  description: z.string().optional(),
+  members: z.array(z.string()).optional(),
   archived: z.boolean().optional(),
 });
 

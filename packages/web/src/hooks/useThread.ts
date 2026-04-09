@@ -32,11 +32,12 @@ export function useThread(
   const sendReply = useCallback(
     async (content: string) => {
       if (!channelId || !parentId) return;
+      // 不在这里添加到 replies，让 WebSocket handleWS 统一处理
+      // 避免重复添加
       const msg = await apiPost<Message>(
         `/channels/${channelId}/threads/${parentId}`,
         { content },
       );
-      setReplies((prev) => [...prev, msg]);
       return msg;
     },
     [channelId, parentId],

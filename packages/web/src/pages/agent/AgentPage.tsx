@@ -14,9 +14,11 @@ export interface AgentDetail {
   dirName: string;
   config: {
     name: string;
+    displayName?: string;
     description: string;
     skills: string[];
     model: "cheap" | "standard" | "expensive";
+    tools?: string[];
   };
   instructions: string;
   memory: string;
@@ -113,7 +115,7 @@ export function AgentPage() {
           }`}
         />
         <h1 className="font-black text-xl uppercase tracking-tight">
-          {detail.config.name}
+          {detail.config.displayName || detail.config.name}
         </h1>
         <span className="text-xs font-bold opacity-50 uppercase">
           [{detail.config.model}]

@@ -72,7 +72,7 @@
   --color-code-bg: #1E1E1E;
   --color-send-bg: #FFE5F0;
   --color-avatar-purple: #C9B1FF;
-  --color-highlight-yellow: #FFF4B0;
+  --color-highlight-yellow: #FFEAA0;
   --color-msg-bg: #FDE8D0;
   --color-msg-bg-hover: #FAD9B5;
   --color-msg-user-bg: #F0DDE6;
@@ -182,4 +182,37 @@ body {
 
 .markdown-content pre {
   position: relative;
+}
+
+/* === Animations === */
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes zoom-in-95 {
+  from { transform: scale(0.95); }
+  to { transform: scale(1); }
+}
+
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes card-enter {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.animate-in {
+  animation: fade-in 0.2s ease-out, zoom-in-95 0.2s ease-out;
+}
+
+.animate-slide-up {
+  animation: slide-up 0.2s ease-out forwards;
+}
+
+.animate-card-enter {
+  animation: card-enter 0.25s ease-out forwards;
 }

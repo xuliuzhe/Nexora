@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { useApp } from "../App";
 import { ChatHeader } from "../components/chat/ChatHeader";
 import { MessageInput } from "../components/chat/MessageInput";
 import { MessageList } from "../components/chat/MessageList";
 import { type MessageData } from "../components/chat/MessageItem";
 import { ChannelSettingsModal } from "../components/modals/ChannelSettingsModal";
+import { CreateThreadModal } from "../components/modals/CreateThreadModal";
 import { TaskBar } from "../components/task/TaskBar";
 import { TaskPanel } from "../components/task/TaskPanel";
 import { ThreadPanel } from "../components/thread/ThreadPanel";
-import { ThreadMessage } from "../components/thread/ThreadMessage";
 import { useMessages } from "../hooks/useMessages";
 import { useThread } from "../hooks/useThread";
 import { useTasks } from "../hooks/useTasks";
@@ -17,8 +17,9 @@ import { toMessageData } from "../utils/toMessageData";
 
 export function ChannelPage() {
   const { channelId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { channels, agents, onWS, refreshChannels } = useApp();
+  const { channels, agents, onWS, refreshChannels, markChannelAsRead } = useApp();
 
   // Resolve the active channel
   const activeChannel =
@@ -26,6 +27,7 @@ export function ChannelPage() {
   const activeId = activeChannel?.id;
 
   const [showSettings, setShowSettings] = useState(false);
+  const [showCreateThread, setShowCreateThread] = useState(false);
 
   // Redirect to first channel if no channelId param
   useEffect(() => {
@@ -33,6 +35,13 @@ export function ChannelPage() {
       navigate(`/channel/${activeChannel.id}`, { replace: true });
     }
   }, [channelId, activeChannel, navigate]);
+
+  // Mark channel as read when entering
+  useEffect(() => {
+    if (activeId) {
+      markChannelAsRead(activeId);
+    }
+  }, [activeId, markChannelAsRead]);
 
   // Messages
   const {
@@ -54,6 +63,14 @@ export function ChannelPage() {
   // Thread
   const [threadParentId, setThreadParentId] = useState<string>();
   const threadParent = rawMessages.find((m) => m.id === threadParentId);
+
+  // Open thread from URL query param (e.g. ?thread=xxx)
+  useEffect(() => {
+    const threadFromUrl = searchParams.get("thread");
+    if (threadFromUrl && threadFromUrl !== threadParentId) {
+      setThreadParentId(threadFromUrl);
+    }
+  }, [searchParams, threadParentId]);
 
   const {
     replies,
@@ -84,7 +101,25 @@ export function ChannelPage() {
 
   const handleOpenThread = useCallback((msgId: string) => {
     setThreadParentId(msgId);
-  }, []);
+    setSearchParams({ thread: msgId });
+  }, [setSearchParams]);
+
+  const handleCloseThread = useCallback(() => {
+    setThreadParentId(undefined);
+    setSearchParams({});
+  }, [setSearchParams]);
+
+  // Create new thread: send a message, then open it as thread parent
+  const handleCreateThread = useCallback(
+    async (content: string) => {
+      const msg = await sendMessage(content, false);
+      if (msg?.id) {
+        setThreadParentId(msg.id);
+        setSearchParams({ thread: msg.id });
+      }
+    },
+    [sendMessage, setSearchParams],
+  );
 
   if (!activeChannel) {
     return (
@@ -100,6 +135,7 @@ export function ChannelPage() {
         channelName={activeChannel.name}
         memberCount={activeChannel.members.length}
         onSettings={() => setShowSettings(true)}
+        onNewThread={() => setShowCreateThread(true)}
       />
       <TaskBar tasks={tasks} onSelectTask={setSelectedTaskId} />
       <div className="flex-1 flex overflow-hidden">
@@ -118,7 +154,7 @@ export function ChannelPage() {
           <MessageInput
             channelName={activeChannel.name}
             members={activeChannel.members.filter((m) => m !== "user")}
-            memberDisplayNames={Object.fromEntries(agents.map((a) => [a.dirName, a.name]))}
+            memberDisplayNames={Object.fromEntries(agents.map((a) => [a.dirName, a.displayName ?? a.name]))}
             onSend={handleSend}
           />
         </div>
@@ -136,79 +172,13 @@ export function ChannelPage() {
         {threadParentId && threadParent && (
           <ThreadPanel
             channelName={activeChannel.name}
-            onClose={() => setThreadParentId(undefined)}
+            parentMessage={threadParent}
+            replies={replies}
+            members={activeChannel.members.filter((m) => m !== "user")}
+            memberDisplayNames={Object.fromEntries(agents.map((a) => [a.dirName, a.displayName ?? a.name]))}
+            onClose={handleCloseThread}
             onSendReply={sendReply}
-          >
-            {/* Thread Root */}
-            <div
-              className={`p-3 space-y-2 ${
-                threadParent.author.type === "agent"
-                  ? "bg-msg-bg thick-border comic-shadow border-l-[4px] border-l-sidebar-bg"
-                  : threadParent.author.type === "user"
-                    ? "bg-msg-user-bg thick-border"
-                    : "bg-msg-bg thick-border"
-              }`}
-            >
-              <div className="flex items-center gap-2">
-                <div
-                  className={`w-6 h-6 shrink-0 thick-border flex items-center justify-center ${
-                    threadParent.author.type === "agent"
-                      ? "bg-sidebar-bg"
-                      : threadParent.author.type === "user"
-                        ? "bg-active-pink"
-                        : "bg-black"
-                  }`}
-                >
-                  <span
-                    className={`text-[8px] font-black ${
-                      threadParent.author.type === "user" ? "text-white" : "text-black"
-                    }`}
-                  >
-                    {(threadParent.author.displayName ?? threadParent.author.name).slice(0, 2)}
-                  </span>
-                </div>
-                <span className="font-headline font-black text-[11px] uppercase tracking-tight">
-                  {threadParent.author.displayName ?? threadParent.author.name}
-                </span>
-                <span className="text-[9px] opacity-40 ml-auto shrink-0">
-                  {new Date(threadParent.createdAt).toLocaleTimeString("zh-CN", {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </span>
-              </div>
-              <div className="pl-8">
-                <p className="text-[11px] whitespace-pre-wrap">
-                  {threadParent.content}
-                </p>
-              </div>
-            </div>
-
-            {/* Reply Separator */}
-            {replies.length > 0 && (
-              <div className="flex items-center gap-4 py-2">
-                <div className="flex-1 h-[1px] bg-black/10" />
-                <span className="text-[10px] text-gray-400 font-bold uppercase">
-                  {replies.length} {replies.length === 1 ? "reply" : "replies"}
-                </span>
-                <div className="flex-1 h-[1px] bg-black/10" />
-              </div>
-            )}
-
-            {/* Thread Replies */}
-            {replies.map((r) => (
-              <ThreadMessage
-                key={r.id}
-                author={r.author.displayName ?? r.author.name}
-                authorType={r.author.type}
-                time={new Date(r.createdAt).toLocaleTimeString("zh-CN", {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-                content={r.content}
-              />
-            ))}
-          </ThreadPanel>
+          />
         )}
       </div>
       {showSettings && activeChannel && (
@@ -221,6 +191,15 @@ export function ChannelPage() {
             refreshChannels();
             navigate("/");
           }}
+        />
+      )}
+      {showCreateThread && (
+        <CreateThreadModal
+          channelName={activeChannel.name}
+          members={activeChannel.members.filter((m) => m !== "user")}
+          memberDisplayNames={Object.fromEntries(agents.map((a) => [a.dirName, a.displayName ?? a.name]))}
+          onClose={() => setShowCreateThread(false)}
+          onSubmit={handleCreateThread}
         />
       )}
     </>

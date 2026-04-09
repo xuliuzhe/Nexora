@@ -5,6 +5,7 @@ import type { WSMessage } from "./useWebSocket";
 export interface AgentInfo {
   dirName: string;
   name: string;
+  displayName?: string; // 显示名称（中文等）
   description: string;
   skills: string[];
   model: "cheap" | "standard" | "expensive";
@@ -17,6 +18,7 @@ interface LoadedAgent {
   dirName: string;
   config: {
     name: string;
+    displayName?: string;
     description: string;
     skills: string[];
     model: "cheap" | "standard" | "expensive";
@@ -36,6 +38,7 @@ export function useAgents() {
         data.map((a) => ({
           dirName: a.dirName,
           name: a.config.name,
+          displayName: a.config.displayName,
           description: a.config.description,
           skills: a.config.skills,
           model: a.config.model,

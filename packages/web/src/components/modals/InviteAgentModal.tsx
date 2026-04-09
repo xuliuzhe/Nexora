@@ -80,7 +80,7 @@ export function InviteAgentModal({
                 className="w-4 h-4 border-2 border-black"
               />
               <div className="flex-1 min-w-0">
-                <div className="font-bold text-sm">{agent.name}</div>
+                <div className="font-bold text-sm">{agent.displayName || agent.name}</div>
                 {agent.description && (
                   <div className="text-xs opacity-60 truncate">
                     {agent.description}

@@ -28,9 +28,17 @@ export interface AgentQueryParams {
   permissionMode?: "default" | "acceptEdits" | "bypassPermissions"
 }
 
+export interface AgentUsage {
+  inputTokens: number
+  outputTokens: number
+  totalCostUsd: number
+  model: string
+}
+
 export interface AgentQueryResult {
   text: string
   sessionId?: string
+  usage?: AgentUsage
 }
 
 // ---------------------------------------------------------------------------
@@ -89,6 +97,7 @@ export async function runAgentQuery(params: AgentQueryParams): Promise<AgentQuer
   const textParts: string[] = []
   let lastAssistantText = ""
   let sessionId: string | undefined
+  let usage: AgentUsage | undefined
 
   try {
     const stream = query({ prompt, options })
@@ -97,6 +106,27 @@ export async function runAgentQuery(params: AgentQueryParams): Promise<AgentQuer
       // Capture session ID
       if ("session_id" in msg && typeof msg.session_id === "string") {
         sessionId = msg.session_id
+      }
+
+      // Capture usage from result message
+      if (msg.type === "result" && "usage" in msg && "total_cost_usd" in msg) {
+        const resultMsg = msg as {
+          usage: { input_tokens: number; output_tokens: number }
+          total_cost_usd: number
+          modelUsage?: Record<string, { inputTokens: number; outputTokens: number; costUSD: number }>
+        }
+
+        // Get the primary model from modelUsage
+        const modelKeys = Object.keys(resultMsg.modelUsage ?? {})
+        const primaryModel = modelKeys[0] ?? model ?? "unknown"
+
+        usage = {
+          inputTokens: resultMsg.usage.input_tokens,
+          outputTokens: resultMsg.usage.output_tokens,
+          totalCostUsd: resultMsg.total_cost_usd,
+          model: primaryModel,
+        }
+        console.log(`[sdk-agent] Usage captured: ${usage.inputTokens} in, ${usage.outputTokens} out, $${usage.totalCostUsd.toFixed(6)}`)
       }
 
       const text = extractText(msg)
@@ -114,5 +144,5 @@ export async function runAgentQuery(params: AgentQueryParams): Promise<AgentQuer
   const result = lastAssistantText.trim()
   console.log(`[sdk-agent] ${agentName} completed (${result.length} chars)`)
 
-  return { text: result, sessionId }
+  return { text: result, sessionId, usage }
 }

@@ -2,6 +2,14 @@ import Anthropic from "@anthropic-ai/sdk";
 import { readFile, writeFile, readdir, mkdir, stat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { exec } from "node:child_process";
+import { SKILL_TOOLS, executeSkillTool } from "../skills/tools.js";
+import { MEMORY_TOOLS, executeMemoryTool, type MemoryStore } from "../memory/index.js";
+import {
+  DELEGATE_TOOLS,
+  executeDelegateTask,
+  validateDelegateInput,
+  type DelegateContext,
+} from "../planning/index.js";
 
 // ---------------------------------------------------------------------------
 // Tool definitions (Anthropic tool_use format)
@@ -54,6 +62,12 @@ export const AGENT_TOOLS: Anthropic.Tool[] = [
       required: ["command"],
     },
   },
+  // Skills tools
+  ...SKILL_TOOLS,
+  // Memory tools
+  ...MEMORY_TOOLS,
+  // Delegate tools
+  ...DELEGATE_TOOLS,
 ];
 
 // ---------------------------------------------------------------------------
@@ -103,10 +117,50 @@ function execRunCommand(command: string): Promise<string> {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Tool Context for tools that need runtime state
+// ---------------------------------------------------------------------------
+
+export interface ToolContext {
+  memoryStore?: MemoryStore;
+  delegateContext?: DelegateContext;
+}
+
 export async function executeTool(
   name: string,
   input: Record<string, unknown>,
+  ctx?: ToolContext,
 ): Promise<string> {
+  // Skills tools
+  if (name === "skills_list" || name === "skill_view" || name === "skill_manage") {
+    return executeSkillTool(name, input);
+  }
+
+  // Memory tool
+  if (name === "memory") {
+    return executeMemoryTool(input, ctx?.memoryStore ?? null);
+  }
+
+  // Delegate tool
+  if (name === "delegate_task") {
+    if (!ctx?.delegateContext) {
+      return JSON.stringify({
+        success: false,
+        error: "Delegate context not available",
+      });
+    }
+    try {
+      const validated = validateDelegateInput(input);
+      const result = await executeDelegateTask(validated, ctx.delegateContext);
+      return JSON.stringify(result, null, 2);
+    } catch (err) {
+      return JSON.stringify({
+        success: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
   switch (name) {
     case "read_file":
       return execReadFile(input.path as string);

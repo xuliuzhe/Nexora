@@ -1,4 +1,5 @@
 import type { LoadedAgent } from "../agent/loader"
+import { buildSkillsPromptBlock } from "../skills/tools.js"
 
 // ---------------------------------------------------------------------------
 // Types
@@ -9,6 +10,10 @@ export interface PromptContext {
   taskDescription?: string
   acceptanceCriteria?: string[]
   handoffSummary?: string
+  skillsBlock?: string // Pre-built skills index block
+  memoryBlock?: string // Pre-built memory block (frozen snapshot)
+  userProfileBlock?: string // Pre-built user profile block (frozen snapshot)
+  todoBlock?: string // Current todo list (from TodoStore.formatForInjection)
 }
 
 export interface ModelConfig {
@@ -63,16 +68,26 @@ export function buildSystemPrompt(agent: LoadedAgent, ctx: PromptContext): strin
     sections.push(`## Instructions\n${instructions}`)
   }
 
-  // 4. Memory
-  const memory = agent.memory.trim()
-  if (memory.length > 0) {
-    sections.push(
-      `## Memory\nFile: ${agent.memoryDir}/MEMORY.md\n\n${memory}`,
-    )
+  // 4. Memory (new enhanced memory system)
+  // Uses frozen snapshot from MemoryStore if available, falls back to agent.memory
+  if (ctx.memoryBlock && ctx.memoryBlock.trim().length > 0) {
+    sections.push(ctx.memoryBlock)
   } else {
-    sections.push(
-      `## Memory\nFile: ${agent.memoryDir}/MEMORY.md\n\n(empty — use write_file to save learnings here)`,
-    )
+    const memory = agent.memory.trim()
+    if (memory.length > 0) {
+      sections.push(
+        `## Memory\nFile: ${agent.memoryDir}/MEMORY.md\n\n${memory}`,
+      )
+    } else {
+      sections.push(
+        `## Memory\nFile: ${agent.memoryDir}/MEMORY.md\n\n(empty — use memory tool to save learnings)`,
+      )
+    }
+  }
+
+  // 4.5. User Profile (from enhanced memory system)
+  if (ctx.userProfileBlock && ctx.userProfileBlock.trim().length > 0) {
+    sections.push(ctx.userProfileBlock)
   }
 
   // 5. Current Task
@@ -96,6 +111,16 @@ export function buildSystemPrompt(agent: LoadedAgent, ctx: PromptContext): strin
   // 6. Handoff Context
   if (ctx.handoffSummary) {
     sections.push(`## Handoff Context\n${ctx.handoffSummary}`)
+  }
+
+  // 7. Skills (pre-built index block)
+  if (ctx.skillsBlock && ctx.skillsBlock.trim().length > 0) {
+    sections.push(ctx.skillsBlock)
+  }
+
+  // 8. Todo list (session-level task tracking)
+  if (ctx.todoBlock && ctx.todoBlock.trim().length > 0) {
+    sections.push(`## Session Tasks\n${ctx.todoBlock}`)
   }
 
   return sections.join("\n\n")

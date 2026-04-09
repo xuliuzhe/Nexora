@@ -16,6 +16,22 @@ export interface PlanResult {
   tasks: Task[]
 }
 
+/** Step in a detailed plan */
+export interface PlanStep {
+  title: string
+  description: string
+  assignee?: string
+  acceptanceCriteria?: string[]
+  estimatedMinutes?: number
+}
+
+/** Result from detailed planning */
+export interface DetailedPlanResult {
+  goal: string
+  steps: PlanStep[]
+  totalEstimatedMinutes: number
+}
+
 // ---------------------------------------------------------------------------
 // Chain keywords: 用于规则检测是否为链式任务
 // ---------------------------------------------------------------------------
@@ -235,6 +251,158 @@ export class TaskPlanner {
     } catch (err) {
       console.error("[task-planner] LLM plan failed:", err)
       return null
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Detailed Step Planning (Hermes-style bite-sized tasks)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Generate a detailed step-by-step plan for a complex task.
+   * Each step is designed to be completable in 2-5 minutes.
+   *
+   * @param goal - The high-level goal to achieve
+   * @param context - Additional context (file paths, constraints, etc.)
+   * @param agents - Available agents for assignment
+   * @returns Detailed plan with steps, or null if planning fails
+   */
+  async planDetailed(
+    goal: string,
+    context?: string,
+    agents?: MentionedAgent[],
+  ): Promise<DetailedPlanResult | null> {
+    if (!this.llmSettings) {
+      console.log("[task-planner] No LLM settings, using simple plan")
+      return this.simpleDetailedPlan(goal, context)
+    }
+
+    const agentList = agents?.map((a) => `${a.dirName} (${a.displayName})`).join(", ") ?? "none"
+
+    const prompt = `你是一个任务分解专家。将复杂任务拆分为具体的、可执行的小步骤。
+
+## 任务目标
+${goal}
+
+${context ? `## 上下文\n${context}\n` : ""}
+## 可用 Agent
+${agentList}
+
+## 要求
+1. 每个步骤应在 2-5 分钟内可完成
+2. 步骤要具体，包含明确的操作（如"在 src/auth.ts 中添加..."）
+3. 包含验收标准（如何验证步骤完成）
+4. 按依赖顺序排列
+
+## 输出格式
+返回 JSON（无其他文本）：
+{
+  "goal": "原始目标",
+  "steps": [
+    {
+      "title": "步骤标题（动词开头，如'创建'、'添加'、'修改'）",
+      "description": "详细描述，包含具体文件路径和代码位置",
+      "assignee": "agent_dir_name 或 null",
+      "acceptanceCriteria": ["验收标准1", "验收标准2"],
+      "estimatedMinutes": 3
+    }
+  ],
+  "totalEstimatedMinutes": 15
+}`
+
+    try {
+      const client = new Anthropic({
+        apiKey: this.llmSettings.apiKey,
+        baseURL: this.llmSettings.baseUrl,
+      })
+
+      const response = await client.messages.create({
+        model: this.llmSettings.model,
+        max_tokens: 2048,
+        messages: [{ role: "user", content: prompt }],
+      })
+
+      const text = response.content
+        .filter((b): b is Anthropic.TextBlock => b.type === "text")
+        .map((b) => b.text)
+        .join("")
+
+      // Extract JSON from response (handle markdown code blocks)
+      const jsonMatch = text.match(/\{[\s\S]*\}/)
+      if (!jsonMatch) {
+        console.error("[task-planner] No JSON found in response")
+        return this.simpleDetailedPlan(goal, context)
+      }
+
+      const parsed = JSON.parse(jsonMatch[0]) as DetailedPlanResult
+
+      // Validate structure
+      if (!parsed.steps || !Array.isArray(parsed.steps)) {
+        console.error("[task-planner] Invalid plan structure")
+        return this.simpleDetailedPlan(goal, context)
+      }
+
+      console.log(
+        `[task-planner] Generated detailed plan: ${parsed.steps.length} steps, ~${parsed.totalEstimatedMinutes}min`,
+      )
+
+      return parsed
+    } catch (err) {
+      console.error("[task-planner] Detailed planning failed:", err)
+      return this.simpleDetailedPlan(goal, context)
+    }
+  }
+
+  /**
+   * Create tasks from a detailed plan.
+   */
+  async createTasksFromPlan(
+    channelId: string,
+    plan: DetailedPlanResult,
+  ): Promise<Task[]> {
+    const tasks: Task[] = []
+    let prevTaskId: string | undefined
+
+    for (const step of plan.steps) {
+      const task = await this.taskStore.create(channelId, {
+        title: step.title,
+        description: step.description,
+        assignee: step.assignee,
+        acceptanceCriteria: step.acceptanceCriteria,
+        dependsOn: prevTaskId ? [prevTaskId] : [],
+      })
+      tasks.push(task)
+      prevTaskId = task.id
+    }
+
+    return tasks
+  }
+
+  /**
+   * Fallback: simple detailed plan without LLM.
+   */
+  private simpleDetailedPlan(goal: string, context?: string): DetailedPlanResult {
+    return {
+      goal,
+      steps: [
+        {
+          title: "分析需求",
+          description: `分析任务需求：${goal}${context ? `\n上下文：${context}` : ""}`,
+          estimatedMinutes: 2,
+        },
+        {
+          title: "实现功能",
+          description: `实现：${goal}`,
+          estimatedMinutes: 10,
+        },
+        {
+          title: "验证结果",
+          description: "验证实现是否满足需求",
+          acceptanceCriteria: ["功能正常工作", "无明显错误"],
+          estimatedMinutes: 3,
+        },
+      ],
+      totalEstimatedMinutes: 15,
     }
   }
 }

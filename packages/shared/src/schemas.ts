@@ -6,6 +6,7 @@ import { z } from "zod"
 
 export const AgentConfigSchema = z.object({
   name: z.string(),
+  displayName: z.string().optional(), // 显示名称（中文等）
   description: z.string(),
   skills: z.array(z.string()).default([]),
   model: z.enum(["cheap", "standard", "expensive"]).default("cheap"),
@@ -19,13 +20,16 @@ export const CreateAgentSchema = z.object({
       /^[a-z][a-z0-9_-]*$/,
       "Agent name: lowercase letters, digits, underscore, hyphen; must start with letter",
     ),
+  displayName: z.string().optional(), // 显示名称
   description: z.string(),
   skills: z.array(z.string()).default([]),
   model: z.enum(["cheap", "standard", "expensive"]).default("cheap"),
   tools: z.array(z.string()).optional(),
+  systemPrompt: z.string().optional(),
 })
 
 export const UpdateAgentSchema = z.object({
+  displayName: z.string().optional(),
   description: z.string().optional(),
   skills: z.array(z.string()).optional(),
   model: z.enum(["cheap", "standard", "expensive"]).optional(),
@@ -40,6 +44,7 @@ export const ChannelMetaSchema = z.object({
   _meta: z.literal(true),
   id: z.string().uuid(),
   name: z.string(),
+  description: z.string().optional(),
   type: z.enum(["channel", "dm"]),
   members: z.array(z.string()),
   dmAgent: z.string().optional(),
@@ -158,6 +163,41 @@ export const UpdateTaskSchema = z.object({
   verifyCount: z.number().optional(),
   maxVerifyAttempts: z.number().optional(),
 })
+
+// ---------------------------------------------------------------------------
+// Skill schemas
+// ---------------------------------------------------------------------------
+
+export const SkillFrontmatterSchema = z.object({
+  name: z.string().max(64),
+  description: z.string().max(1024),
+  version: z.string().optional(),
+  tags: z.array(z.string()).default([]),
+  category: z.string().optional(),
+})
+
+export const SkillIndexEntrySchema = z.object({
+  name: z.string(),
+  description: z.string(),
+  category: z.string().optional(),
+  tags: z.array(z.string()),
+  path: z.string(),
+})
+
+export const SkillFullSchema = z.object({
+  name: z.string(),
+  description: z.string(),
+  version: z.string().optional(),
+  category: z.string().optional(),
+  tags: z.array(z.string()),
+  path: z.string(),
+  content: z.string(),
+  references: z.array(z.string()).default([]),
+})
+
+export type SkillFrontmatter = z.infer<typeof SkillFrontmatterSchema>
+export type SkillIndexEntry = z.infer<typeof SkillIndexEntrySchema>
+export type SkillFull = z.infer<typeof SkillFullSchema>
 
 // ---------------------------------------------------------------------------
 // Workflow schemas (kept from v2 for v3.1 compatibility)

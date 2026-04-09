@@ -101,7 +101,7 @@ export function ChannelSettingsModal({
                     onChange={() => toggleMember(agent.dirName)}
                     className="border-2 border-black w-4 h-4"
                   />
-                  <span className="text-sm font-medium">{agent.name}</span>
+                  <span className="text-sm font-medium">{agent.displayName || agent.name}</span>
                 </label>
               ))}
             </div>

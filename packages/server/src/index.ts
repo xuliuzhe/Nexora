@@ -6,6 +6,8 @@ import { createThreadRoutes } from "./routes/threads.js";
 import { createTaskRoutes } from "./routes/tasks.js";
 import { createAgentRoutes } from "./routes/agents.js";
 import { createCostRoutes, costRoutes } from "./routes/cost.js";
+import { createSkillRoutes } from "./routes/skills.js";
+import { createPresetRoutes } from "./routes/presets.js";
 import { workflowsRoutes } from "./routes/workflows.js";
 import { websocketHandler, broadcast } from "./routes/ws.js";
 
@@ -99,6 +101,8 @@ async function start() {
     );
 
     realApp.route("/api/workflows", workflowsRoutes);
+    realApp.route("/api/skills", createSkillRoutes());
+    realApp.route("/api/presets", createPresetRoutes());
 
     console.log(`Nexora v3 server starting on port ${port}`);
 

@@ -23,7 +23,7 @@ const components: Components = {
     }
     return (
       <code
-        className="bg-highlight-yellow px-1.5 py-0.5 font-mono text-[0.85em] font-bold border border-black/20"
+        className="bg-code-bg text-white px-1.5 py-0.5 font-mono text-[0.85em] font-medium border border-black"
         {...props}
       >
         {children}

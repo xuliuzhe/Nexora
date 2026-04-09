@@ -3,9 +3,12 @@ import { Route, Routes } from "react-router";
 import { AppLayout } from "./components/layout/AppLayout";
 import { useAgents, type AgentInfo } from "./hooks/useAgents";
 import { useChannels, type ChannelMeta } from "./hooks/useChannels";
+import { useUnreadCounts } from "./hooks/useUnreadCounts";
 import { useWebSocket, type WSMessage } from "./hooks/useWebSocket";
 import { ChannelPage } from "./pages/ChannelPage";
+import { DashboardPage } from "./pages/DashboardPage";
 import { AgentPage } from "./pages/agent/AgentPage";
+import { SkillsPage } from "./pages/skills/SkillsPage";
 
 interface AppCtx {
   channels: ChannelMeta[];
@@ -13,6 +16,8 @@ interface AppCtx {
   channelsLoading: boolean;
   agentsLoading: boolean;
   wsConnected: boolean;
+  unreadCounts: Record<string, number>;
+  markChannelAsRead: (channelId: string) => void;
   onWS: (fn: (msg: WSMessage) => void) => () => void;
   refreshChannels: () => Promise<void>;
   refreshAgents: () => Promise<void>;
@@ -30,6 +35,11 @@ export default function App() {
     handleWS: agWS,
     refresh: agRefresh,
   } = useAgents();
+  const {
+    unreadCounts,
+    markAsRead,
+    handleWS: unreadWS,
+  } = useUnreadCounts();
 
   // Subscribe to all channels when they load
   useEffect(() => {
@@ -41,12 +51,17 @@ export default function App() {
   // Route agent_status events
   useEffect(() => ws.onMessage(agWS), [ws.onMessage, agWS]);
 
+  // Route unread count events
+  useEffect(() => ws.onMessage(unreadWS), [ws.onMessage, unreadWS]);
+
   const ctx: AppCtx = {
     channels,
     agents,
     channelsLoading: chLoading,
     agentsLoading: agLoading,
     wsConnected: ws.connected,
+    unreadCounts,
+    markChannelAsRead: markAsRead,
     onWS: ws.onMessage,
     refreshChannels: refreshCh,
     refreshAgents: agRefresh,
@@ -56,9 +71,11 @@ export default function App() {
     <AppContext value={ctx}>
       <Routes>
         <Route element={<AppLayout />}>
-          <Route index element={<ChannelPage />} />
+          <Route index element={<DashboardPage />} />
+          <Route path="dashboard" element={<DashboardPage />} />
           <Route path="channel/:channelId" element={<ChannelPage />} />
           <Route path="agent/:agentName" element={<AgentPage />} />
+          <Route path="skills" element={<SkillsPage />} />
         </Route>
       </Routes>
     </AppContext>

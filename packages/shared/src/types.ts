@@ -1,6 +1,7 @@
 // Agent
 export interface AgentConfig {
   name: string
+  displayName?: string // 显示名称（中文等）
   description: string
   skills: string[]
   model: "cheap" | "standard" | "expensive"
@@ -14,6 +15,7 @@ export interface Channel {
   _meta: true
   id: string
   name: string
+  description?: string
   type: "channel" | "dm"
   members: string[]
   dmAgent?: string

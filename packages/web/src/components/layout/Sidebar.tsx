@@ -19,7 +19,7 @@ function formatRelativeTime(iso: string): string {
 }
 
 export function Sidebar() {
-  const { channels, agents, refreshChannels, refreshAgents, onWS } = useApp();
+  const { channels, agents, refreshChannels, refreshAgents, onWS, unreadCounts } = useApp();
   const [showCreateChannel, setShowCreateChannel] = useState(false);
   const [showCreateAgent, setShowCreateAgent] = useState(false);
   const { channelId } = useParams();
@@ -70,6 +70,7 @@ export function Sidebar() {
           {regularChannels.map((ch) => {
             const isActive =
               ch.id === channelId || (!channelId && ch === regularChannels[0]);
+            const unread = unreadCounts[ch.id] || 0;
             return (
               <button
                 key={ch.id}
@@ -81,7 +82,12 @@ export function Sidebar() {
                 }`}
               >
                 <span className="text-sm">#</span>
-                <span className="truncate">{ch.name}</span>
+                <span className="truncate flex-1">{ch.name}</span>
+                {unread > 0 && !isActive && (
+                  <span className="bg-active-pink text-white text-[10px] font-bold px-1.5 py-0.5 min-w-[18px] text-center">
+                    {unread > 99 ? "99+" : unread}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -97,7 +103,7 @@ export function Sidebar() {
           {threads.map((thread) => (
             <button
               key={thread.parentMessage.id}
-              onClick={() => navigate(`/channel/${thread.channelId}`)}
+              onClick={() => navigate(`/channel/${thread.channelId}?thread=${thread.parentMessage.id}`)}
               className="w-full text-left px-4 py-2 hover:bg-black/5"
             >
               <div className="flex items-center gap-2 text-[10px] opacity-60">
@@ -137,7 +143,7 @@ export function Sidebar() {
                       : "bg-green-400"
                   }`}
                 />
-                <span className="font-medium truncate">{agent.name}</span>
+                <span className="font-medium truncate">{agent.displayName || agent.name}</span>
                 {agent.description && (
                   <span className="text-[10px] opacity-60 truncate">
                     {agent.description.slice(0, 12)}
