@@ -178,8 +178,12 @@ export class ChannelService {
       const mentionedAgents: MentionedAgent[] = agentMappings.filter((a) =>
         mentions.includes(a.dirName),
       );
+      // 只允许频道成员被隐式引用，防止非成员 Agent 被拉入任务
+      const memberAgentMappings = agentMappings.filter((a) =>
+        channel.members.includes(a.dirName),
+      );
       const planResult = await this.taskPlanner.plan(
-        channelId, content, mentions, asTask ?? false, mentionedAgents, agentMappings,
+        channelId, content, mentions, asTask ?? false, mentionedAgents, memberAgentMappings,
       );
       if (planResult && planResult.tasks.length > 0) {
         const taskList = planResult.tasks
@@ -638,6 +642,12 @@ export class ChannelService {
 
   private async triggerTaskAgent(channelId: string, task: Task): Promise<void> {
     if (!task.assignee) return;
+
+    const channel = await this.deps.channelStore.get(channelId);
+    if (!channel?.members.includes(task.assignee)) {
+      console.warn(`[orchestrator] task assignee ${task.assignee} is not a member of channel ${channelId}, skipping`);
+      return;
+    }
 
     const allAgents = await loadAllAgents(this.deps.agentsDir);
     const agent = allAgents.get(task.assignee);

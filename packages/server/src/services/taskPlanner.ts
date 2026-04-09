@@ -95,10 +95,20 @@ export class TaskPlanner {
       for (const a of allAgents) {
         if (mentions.includes(a.dirName)) continue
         const shortName = a.displayName.replace(/^[^\u4e00-\u9fff]*/, "").slice(-2)
+        // 检查 shortName 是否是其他 Agent displayName 的子串（避免"专家"匹配"跨境电商运营专家"）
+        const shortNameIsSubstringOfOther =
+          shortName.length >= 2 &&
+          allAgents.some(
+            (other) =>
+              other.dirName !== a.dirName &&
+              other.displayName.length > shortName.length &&
+              other.displayName.endsWith(shortName) &&
+              content.includes(other.displayName),
+          )
         if (
           content.includes(a.displayName) ||
           content.includes(a.dirName) ||
-          (shortName.length >= 2 && content.includes(shortName))
+          (shortName.length >= 2 && !shortNameIsSubstringOfOther && content.includes(shortName))
         ) {
           implicitMentions.push(a.dirName)
           implicitAgents.push(a)
