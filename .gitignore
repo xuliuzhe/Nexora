@@ -10,6 +10,12 @@ data/conversations/
 data/traces/
 data/cost/
 
+# v3 runtime data
+packages/server/data/
+
+# local agent definitions (not tracked)
+agents/*/
+
 # secrets
 .nexora/settings.json
 *.lock.lock
