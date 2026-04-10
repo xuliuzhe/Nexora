@@ -1,4 +1,4 @@
-import type { Message, Task, MessageType } from "@nexora/shared";
+import type { Message, Task } from "@nexora/shared";
 import type { ChannelStore } from "../storage/channel.js";
 import type { TaskStore } from "../storage/task.js";
 import type { ModelConfig, LLMSettings, PromptContext } from "./agentRunner.js";
@@ -13,6 +13,7 @@ import { TaskPlanner, type MentionedAgent } from "./taskPlanner.js";
 import { TaskOrchestrator } from "./taskOrchestrator.js";
 import { buildSkillsPromptBlock } from "../skills/tools.js";
 import { TodoStore } from "../planning/index.js";
+import type { ReflectionService } from "./reflection/index.js";
 import { MemoryStore } from "../memory/index.js";
 import { getMemoryDir } from "../storage/paths.js";
 import { join } from "node:path";
@@ -47,6 +48,7 @@ export interface ChannelServiceDeps {
   llmSettings: LLMSettings;
   handoffTracker: HandoffTracker;
   costTracker?: CostTracker;
+  reflectionService?: ReflectionService;
 }
 
 // ---------------------------------------------------------------------------
@@ -443,6 +445,33 @@ export class ChannelService {
     }
 
     console.log(`[channel-service] SDK query for ${agentName}, model=${modelId}, delegateDepth=${delegateDepth}${channel.projectDir ? `, projectDir=${channel.projectDir}` : ''}`);
+
+    // Create placeholder message for streaming
+    const placeholderMsg = await this.deps.channelStore.addMessage(channelId, {
+      author: {
+        type: "agent",
+        name: agentName,
+        displayName: agent.config.displayName ?? agent.config.name,
+        description: agent.config.description,
+      },
+      content: "",
+      mentions: [],
+      threadId: opts.threadId,
+      metadata: {
+        streaming: true,
+        ...(opts.task ? { taskId: opts.task.id } : {}),
+        ...(opts.delegatedBy ? { delegatedBy: opts.delegatedBy, delegateDepth } : {}),
+      },
+    });
+
+    // Broadcast message_start event
+    broadcast({
+      type: "message_start",
+      channelId,
+      messageId: placeholderMsg.id,
+      author: placeholderMsg.author,
+      threadId: opts.threadId,
+    });
     broadcast({ type: "agent_status", agentName, status: "busy" });
 
     try {
@@ -456,7 +485,17 @@ export class ChannelService {
         model: modelId,
         maxTurns: opts.task ? 30 : (opts.delegatedBy ? 20 : 5),
         tools,
-        cwd: channel.projectDir, // Use project directory as working directory
+        cwd: channel.projectDir,
+        stream: {
+          onDelta: (delta) => {
+            broadcast({
+              type: "message_delta",
+              channelId,
+              messageId: placeholderMsg.id,
+              delta,
+            });
+          },
+        },
       });
 
       // Record cost if usage data is available
@@ -474,9 +513,35 @@ export class ChannelService {
         console.log(`[channel-service] Recorded cost: $${result.usage.totalCostUsd.toFixed(6)} for ${agentName}`);
       }
 
+      // Trigger reflection (async, non-blocking)
+      if (this.deps.reflectionService && result.text.trim()) {
+        this.deps.reflectionService.trigger({
+          agentName,
+          agentConfig: agent.config,
+          memoryDir: agent.memoryDir,
+          messages: recentMessages,
+          responseText: result.text,
+          isTask: !!opts.task,
+          isDelegation: !!opts.delegatedBy,
+          channelId,
+          projectDir: channel.projectDir,
+        });
+      }
+
       let textContent = result.text;
       if (!textContent.trim()) {
         console.log(`[channel-service] Agent ${agentName} returned empty response`);
+        // Update placeholder with empty indicator
+        await this.deps.channelStore.updateMessage(channelId, placeholderMsg.id, {
+          content: "(无回复)",
+          metadata: { streaming: false },
+        });
+        broadcast({
+          type: "message_complete",
+          channelId,
+          messageId: placeholderMsg.id,
+          content: "(无回复)",
+        });
         return null;
       }
 
@@ -490,67 +555,88 @@ export class ChannelService {
         // Strip delegation directives from visible text
         const cleanedText = stripDelegationDirectives(textContent);
 
-        // Execute each delegation and collect results
-        const delegationResults: string[] = [];
+        // Update placeholder with cleaned text before executing delegations
+        if (cleanedText.trim()) {
+          await this.deps.channelStore.updateMessage(channelId, placeholderMsg.id, {
+            content: cleanedText,
+          });
+          broadcast({
+            type: "message_complete",
+            channelId,
+            messageId: placeholderMsg.id,
+            content: cleanedText,
+          });
+          textContent = cleanedText;
+        }
+
+        // Execute each delegation
         for (const delegation of delegations) {
           const targetMember = findAgentByDisplayName(delegation.targetAgent, channelMembers);
           if (!targetMember) {
             console.log(`[channel-service] Delegation target "${delegation.targetAgent}" not found`);
-            delegationResults.push(`[委托失败] 找不到成员 "${delegation.targetAgent}"`);
             continue;
           }
 
           console.log(`[channel-service] Executing delegation: ${agentName} → ${targetMember.name}`);
-          const delegateResult = await this.executeDelegation(
+          await this.executeDelegation(
             channelId,
             targetMember.name,
             delegation.task,
             agentName,
             delegateDepth,
           );
-          delegationResults.push(`[${targetMember.displayName} 的结果]\n${delegateResult}`);
         }
 
-        // If there's cleaned text, save it first, then continue with delegation results
-        if (cleanedText.trim()) {
-          textContent = cleanedText;
-        } else {
-          // No visible text, just delegations - return the combined results
-          textContent = delegationResults.join("\n\n---\n\n");
+        // If no cleaned text, just mark as complete with delegation indicator
+        if (!cleanedText.trim()) {
+          await this.deps.channelStore.updateMessage(channelId, placeholderMsg.id, {
+            content: "(已委托)",
+            metadata: { streaming: false },
+          });
+          broadcast({
+            type: "message_complete",
+            channelId,
+            messageId: placeholderMsg.id,
+            content: "(已委托)",
+          });
+        }
+      } else {
+        // No delegations - update placeholder with final content
+        const agentMappings: AgentNameMapping[] = [...allAgents.values()].map((a) => ({
+          dirName: a.dirName,
+          displayName: a.config.displayName ?? a.config.name,
+        }));
+        const replyMentions = parseMentions(textContent, agentMappings);
+
+        await this.deps.channelStore.updateMessage(channelId, placeholderMsg.id, {
+          content: textContent,
+          mentions: replyMentions,
+          metadata: { streaming: false },
+        });
+        broadcast({
+          type: "message_complete",
+          channelId,
+          messageId: placeholderMsg.id,
+          content: textContent,
+        });
+
+        // Trigger @mentioned agents in reply (with depth limit) - legacy behavior
+        if (replyMentions.length > 0 && chainDepth < ChannelService.MAX_CHAIN_DEPTH && !opts.delegatedBy) {
+          const memberSet = new Set(channel?.members ?? []);
+          const mentionedAgents = replyMentions.filter(
+            (m) => m !== agentName && memberSet.has(m),
+          );
+          for (const target of mentionedAgents) {
+            console.log(`[channel-service] Agent ${agentName} @mentioned ${target}, triggering reply (depth ${chainDepth + 1}/${ChannelService.MAX_CHAIN_DEPTH})`);
+            this.executeAgentCore(channelId, target, { threadId: opts.threadId, chainDepth: chainDepth + 1 }).catch((err) => {
+              console.error(`[channel-service] Triggered agent ${target} reply failed:`, err);
+            });
+          }
+        } else if (replyMentions.length > 0 && !opts.delegatedBy) {
+          console.log(`[channel-service] Agent ${agentName} @mentioned others but chain depth ${chainDepth} reached limit, stopping`);
         }
       }
 
-      // Save agent reply
-      const agentMappings: AgentNameMapping[] = [...allAgents.values()].map((a) => ({
-        dirName: a.dirName,
-        displayName: a.config.displayName ?? a.config.name,
-      }));
-      const replyMentions = parseMentions(textContent, agentMappings);
-
-      // Determine message type based on context
-      let messageType: MessageType | undefined;
-      if (opts.delegatedBy) {
-        messageType = "delegate_result";
-      }
-
-      const reply = await this.deps.channelStore.addMessage(channelId, {
-        author: {
-          type: "agent",
-          name: agentName,
-          displayName: agent.config.displayName ?? agent.config.name,
-          description: agent.config.description,
-        },
-        content: textContent,
-        mentions: replyMentions,
-        threadId: opts.threadId,
-        messageType,
-        metadata: {
-          ...(opts.task ? { taskId: opts.task.id } : {}),
-          ...(opts.delegatedBy ? { delegatedBy: opts.delegatedBy, delegateDepth } : {}),
-        },
-      });
-
-      broadcast({ type: "channel_message", channelId, message: reply });
       console.log(`[channel-service] Agent ${agentName} replied (${textContent.length} chars)`);
 
       // Push to Feishu if configured
@@ -562,23 +648,6 @@ export class ChannelService {
         }).catch((err) => {
           console.error(`[channel-service] Feishu push failed:`, err);
         });
-      }
-
-      // Trigger @mentioned agents in reply (with depth limit) - legacy behavior
-      // Note: In delegation mode, we use delegate tool instead of @mention chains
-      if (replyMentions.length > 0 && chainDepth < ChannelService.MAX_CHAIN_DEPTH && !opts.delegatedBy) {
-        const memberSet = new Set(channel?.members ?? []);
-        const mentionedAgents = replyMentions.filter(
-          (m) => m !== agentName && memberSet.has(m),
-        );
-        for (const target of mentionedAgents) {
-          console.log(`[channel-service] Agent ${agentName} @mentioned ${target}, triggering reply (depth ${chainDepth + 1}/${ChannelService.MAX_CHAIN_DEPTH})`);
-          this.executeAgentCore(channelId, target, { threadId: opts.threadId, chainDepth: chainDepth + 1 }).catch((err) => {
-            console.error(`[channel-service] Triggered agent ${target} reply failed:`, err);
-          });
-        }
-      } else if (replyMentions.length > 0 && !opts.delegatedBy) {
-        console.log(`[channel-service] Agent ${agentName} @mentioned others but chain depth ${chainDepth} reached limit, stopping`);
       }
 
       return textContent;

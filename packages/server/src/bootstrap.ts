@@ -10,6 +10,7 @@ import { ChannelService } from "./services/channelService.js";
 import { HandoffTracker } from "./services/handoff.js";
 import { TaskPlanner } from "./services/taskPlanner.js";
 import { TaskOrchestrator } from "./services/taskOrchestrator.js";
+import { ReflectionService } from "./services/reflection/index.js";
 import type { ModelConfig, LLMSettings } from "./services/agentRunner.js";
 
 // ---------------------------------------------------------------------------
@@ -166,6 +167,14 @@ export async function bootstrap(): Promise<BootstrapResult> {
   // 6.5. Create CostTracker
   const costTracker = new CostTracker();
 
+  // 6.6. Create ReflectionService (uses cheap model for cost efficiency)
+  const reflectionService = llmSettings.cheap
+    ? new ReflectionService(llmSettings.cheap)
+    : null;
+  if (reflectionService) {
+    console.log("[bootstrap] ReflectionService 已启用 (cheap model)");
+  }
+
   // 7. Create ChannelService
   const channelService = new ChannelService({
     channelStore,
@@ -175,6 +184,7 @@ export async function bootstrap(): Promise<BootstrapResult> {
     llmSettings,
     handoffTracker,
     costTracker,
+    reflectionService: reflectionService ?? undefined,
   });
 
   // 7.5. Create TaskPlanner + TaskOrchestrator and wire into ChannelService
