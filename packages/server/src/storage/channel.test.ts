@@ -204,6 +204,40 @@ describe("ChannelStore (v3)", () => {
   })
 
   // -------------------------------------------------------------------------
+  // updateMessage
+  // -------------------------------------------------------------------------
+
+  test("updateMessage 更新消息内容", async () => {
+    const ch = await store.create({ name: "#test", type: "channel", members: ["user"] })
+    const msg = await store.addMessage(ch.id, {
+      author: { type: "agent", name: "bot" },
+      content: "原始内容",
+    })
+    await store.updateMessage(ch.id, msg.id, { content: "更新后的内容" })
+    const messages = await store.getMainMessages(ch.id)
+    expect(messages).toHaveLength(1)
+    expect(messages[0].content).toBe("更新后的内容")
+  })
+
+  test("updateMessage 更新消息 metadata", async () => {
+    const ch = await store.create({ name: "#test", type: "channel", members: ["user"] })
+    const msg = await store.addMessage(ch.id, {
+      author: { type: "agent", name: "bot" },
+      content: "内容",
+      metadata: { streaming: true },
+    })
+    await store.updateMessage(ch.id, msg.id, { metadata: { streaming: false } })
+    const messages = await store.getMainMessages(ch.id)
+    expect(messages[0].metadata?.streaming).toBe(false)
+  })
+
+  test("updateMessage 对不存在的 channel 抛出错误", async () => {
+    await expect(
+      store.updateMessage("nonexistent", "msg-id", { content: "x" }),
+    ).rejects.toThrow()
+  })
+
+  // -------------------------------------------------------------------------
   // JSONL 追加更新，get 返回最新 meta
   // -------------------------------------------------------------------------
 

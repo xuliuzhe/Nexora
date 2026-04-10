@@ -27,7 +27,33 @@ export interface GetMainMessagesOpts {
   before?: string // createdAt ISO 时间戳
 }
 
-type ChannelLine = Channel | Message
+type ChannelLine = Channel | Message | MessageUpdate
+
+/** Marker for message update records in JSONL */
+interface MessageUpdate {
+  _update: string // messageId
+  content?: string
+  mentions?: string[]
+  metadata?: Message["metadata"]
+}
+
+function isMessageUpdate(line: ChannelLine): line is MessageUpdate {
+  return "_update" in line && typeof (line as MessageUpdate)._update === "string"
+}
+
+/** Apply updates to messages array */
+function applyUpdates(messages: Message[], updates: Map<string, MessageUpdate>): Message[] {
+  return messages.map((msg) => {
+    const update = updates.get(msg.id)
+    if (!update) return msg
+    return {
+      ...msg,
+      content: update.content ?? msg.content,
+      mentions: update.mentions ?? msg.mentions,
+      metadata: update.metadata ? { ...msg.metadata, ...update.metadata } : msg.metadata,
+    }
+  })
+}
 
 /**
  * ChannelStore — 基于 JSONL 的 Channel + Message 存储。
@@ -125,10 +151,45 @@ export class ChannelStore {
     return message
   }
 
+  async updateMessage(
+    channelId: string,
+    messageId: string,
+    updates: { content?: string; mentions?: string[]; metadata?: Message["metadata"] },
+  ): Promise<void> {
+    const fp = this.filePath(channelId)
+    if (!existsSync(fp)) {
+      throw new Error(`Channel ${channelId} not found`)
+    }
+
+    const updateRecord: MessageUpdate = {
+      _update: messageId,
+      ...updates,
+    }
+
+    await appendJsonl(fp, updateRecord)
+  }
+
   async getMainMessages(channelId: string, opts?: GetMainMessagesOpts): Promise<Message[]> {
     const lines = await readJsonl<ChannelLine>(this.filePath(channelId))
-    let messages = lines
-      .filter((l): l is Message => (l as Channel)._meta !== true && !(l as Message).threadId)
+
+    // Collect updates
+    const updates = new Map<string, MessageUpdate>()
+    for (const line of lines) {
+      if (isMessageUpdate(line)) {
+        updates.set(line._update, line)
+      }
+    }
+
+    let messages = lines.filter(
+      (l): l is Message =>
+        (l as Channel)._meta !== true && !isMessageUpdate(l) && !(l as Message).threadId,
+    )
+
+    // Apply updates
+    if (updates.size > 0) {
+      messages = applyUpdates(messages, updates)
+    }
+
     if (opts?.before) {
       messages = messages.filter((m) => m.createdAt < opts.before!)
     }
@@ -140,10 +201,26 @@ export class ChannelStore {
 
   async getThreadMessages(channelId: string, threadId: string): Promise<Message[]> {
     const lines = await readJsonl<ChannelLine>(this.filePath(channelId))
-    return lines.filter(
+
+    // Collect updates
+    const updates = new Map<string, MessageUpdate>()
+    for (const line of lines) {
+      if (isMessageUpdate(line)) {
+        updates.set(line._update, line)
+      }
+    }
+
+    let messages = lines.filter(
       (l): l is Message =>
-        (l as Channel)._meta !== true && (l as Message).threadId === threadId,
+        (l as Channel)._meta !== true && !isMessageUpdate(l) && (l as Message).threadId === threadId,
     )
+
+    // Apply updates
+    if (updates.size > 0) {
+      messages = applyUpdates(messages, updates)
+    }
+
+    return messages
   }
 
   async addMember(channelId: string, agentName: string): Promise<void> {

@@ -59,6 +59,8 @@ export interface MessageMetadata {
   delegatedBy?: string
   delegateDepth?: number
   fullTask?: string
+  // Streaming metadata
+  streaming?: boolean
 }
 
 export interface Message {
@@ -100,6 +102,9 @@ export interface Task {
 // WebSocket
 export type WSMessage =
   | { type: "channel_message"; channelId: string; message: Message }
+  | { type: "message_start"; channelId: string; messageId: string; author: MessageAuthor; threadId?: string }
+  | { type: "message_delta"; channelId: string; messageId: string; delta: string }
+  | { type: "message_complete"; channelId: string; messageId: string; content: string }
   | { type: "task_update"; channelId: string; task: Task }
   | { type: "agent_status"; agentName: string; status: AgentStatus }
   | { type: "handoff"; channelId: string; from: string; to: string; reason: string }

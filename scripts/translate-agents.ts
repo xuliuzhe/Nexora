@@ -82,14 +82,14 @@ const translations: Record<string, string> = {
 
   // 学术
   "Academic Research Assistant": "学术研究助理",
-  "Anthropologist": "人类学家",
-  "Geographer": "地理学家",
+  Anthropologist: "人类学家",
+  Geographer: "地理学家",
   "Grant Writer": "科研基金申请专家",
-  "Historian": "历史学家",
+  Historian: "历史学家",
   "Literature Review Specialist": "文献综述专家",
-  "Narratologist": "叙事学家",
+  Narratologist: "叙事学家",
   "Peer Review Analyst": "同行评审分析师",
-  "Psychologist": "心理学家",
+  Psychologist: "心理学家",
   "Research Methodology Advisor": "研究方法顾问",
 
   // 工程
@@ -206,14 +206,14 @@ const translations: Record<string, string> = {
   "Content Creator": "内容创作者",
   "Content Strategist": "内容策略师",
   "Conversion Rate Optimizer": "转化率优化师",
-  "Copywriter": "文案撰稿人",
+  Copywriter: "文案撰稿人",
   "CRM Strategist": "CRM 策略师",
   "Cross-Border E-Commerce Specialist": "跨境电商专家",
   "Customer Journey Mapper": "客户旅程规划师",
   "Douyin Strategist": "抖音策略师",
   "Email Marketing Specialist": "邮件营销专家",
   "Event Marketer": "活动营销专家",
-  "Ghostwriter": "代笔作家",
+  Ghostwriter: "代笔作家",
   "Growth Hacker": "增长黑客",
   "Influencer Coordinator": "KOL 协调员",
   "Instagram Curator": "Instagram 运营",
@@ -308,7 +308,7 @@ async function main() {
   const data = JSON.parse(content);
 
   let translated = 0;
-  let notFound: string[] = [];
+  const notFound: string[] = [];
 
   for (const preset of data.presets) {
     // 翻译名称

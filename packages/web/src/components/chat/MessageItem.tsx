@@ -18,6 +18,7 @@ export interface MessageData {
   handoff?: { from: string; to: string; reason: string };
   threadId?: string;
   onOpenThread?: () => void;
+  streaming?: boolean;
 }
 
 interface MessageItemProps {
@@ -103,6 +104,12 @@ export function MessageItem({ message, onOpenThread }: MessageItemProps) {
             {message.authorDescription}
           </span>
         )}
+        {message.streaming && (
+          <span className="inline-flex items-center gap-1 text-[10px] text-active-pink font-bold">
+            <span className="animate-pulse">●</span>
+            正在输入...
+          </span>
+        )}
         <span className="text-[10px] opacity-40 font-bold ml-auto shrink-0">
           {message.time}
         </span>
@@ -110,7 +117,16 @@ export function MessageItem({ message, onOpenThread }: MessageItemProps) {
 
       {/* Content */}
       <div className="pl-[38px]">
-        <MarkdownContent content={message.content} />
+        {message.content ? (
+          <>
+            <MarkdownContent content={message.content} />
+            {message.streaming && (
+              <span className="inline-block w-1.5 h-4 bg-active-pink animate-pulse ml-0.5 align-middle" />
+            )}
+          </>
+        ) : message.streaming ? (
+          <span className="text-gray-400 animate-pulse">思考中...</span>
+        ) : null}
       </div>
 
       {/* Code Block */}

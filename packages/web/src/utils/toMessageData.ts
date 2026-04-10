@@ -17,6 +17,7 @@ export function toMessageData(msg: Message): MessageData {
     content: msg.content,
     messageType: msg.messageType,
     threadId: msg.threadId,
+    streaming: msg.metadata?.streaming,
   };
 
   if (msg.messageType === "handoff" && msg.metadata) {

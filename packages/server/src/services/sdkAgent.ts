@@ -1,5 +1,6 @@
 import { query } from "@anthropic-ai/claude-agent-sdk"
 import type { SDKMessage, Options, AgentDefinition } from "@anthropic-ai/claude-agent-sdk"
+import type { BetaRawMessageStreamEvent } from "@anthropic-ai/sdk/resources/beta/messages/messages.mjs"
 import { z } from "zod"
 
 // ---------------------------------------------------------------------------
@@ -17,6 +18,10 @@ export const AgentQueryParamsSchema = z.object({
   permissionMode: z.enum(["default", "acceptEdits", "bypassPermissions"]).optional(),
 })
 
+export interface StreamCallbacks {
+  onDelta?: (delta: string) => void
+}
+
 export interface AgentQueryParams {
   prompt: string
   agentName: string
@@ -26,6 +31,7 @@ export interface AgentQueryParams {
   maxTurns?: number
   tools?: string[]
   permissionMode?: "default" | "acceptEdits" | "bypassPermissions"
+  stream?: StreamCallbacks
 }
 
 export interface AgentUsage {
@@ -59,13 +65,22 @@ function extractText(msg: SDKMessage): string {
   return ""
 }
 
+/** Extract delta text from BetaRawMessageStreamEvent */
+function extractDeltaText(event: BetaRawMessageStreamEvent): string {
+  if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+    return event.delta.text
+  }
+  return ""
+}
+
 // ---------------------------------------------------------------------------
 // runAgentQuery — call Claude Agent SDK query()
 // ---------------------------------------------------------------------------
 
 export async function runAgentQuery(params: AgentQueryParams): Promise<AgentQueryResult> {
-  // Validate input parameters
-  const validated = AgentQueryParamsSchema.parse(params)
+  // Validate input parameters (exclude stream from schema validation)
+  const { stream: callbacks, ...rest } = params
+  const validated = AgentQueryParamsSchema.parse(rest)
 
   const { prompt, agentName, systemPrompt, model, cwd, maxTurns, tools, permissionMode } = validated
 
@@ -88,13 +103,13 @@ export async function runAgentQuery(params: AgentQueryParams): Promise<AgentQuer
     allowDangerouslySkipPermissions: true,
     persistSession: false,
     pathToClaudeCodeExecutable: process.env.CLAUDE_CODE_PATH ?? "/opt/homebrew/bin/claude",
+    includePartialMessages: !!callbacks,
   }
 
   if (model) options.model = model
 
-  console.log(`[sdk-agent] Starting query for ${agentName}, model=${model ?? "default"}`)
+  console.log(`[sdk-agent] Starting query for ${agentName}, model=${model ?? "default"}, streaming=${!!callbacks}`)
 
-  const textParts: string[] = []
   let lastAssistantText = ""
   let sessionId: string | undefined
   let usage: AgentUsage | undefined
@@ -106,6 +121,14 @@ export async function runAgentQuery(params: AgentQueryParams): Promise<AgentQuer
       // Capture session ID
       if ("session_id" in msg && typeof msg.session_id === "string") {
         sessionId = msg.session_id
+      }
+
+      // Handle streaming delta events
+      if (msg.type === "stream_event" && callbacks?.onDelta) {
+        const delta = extractDeltaText(msg.event as BetaRawMessageStreamEvent)
+        if (delta) {
+          callbacks.onDelta(delta)
+        }
       }
 
       // Capture usage from result message

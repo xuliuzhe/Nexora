@@ -98,6 +98,8 @@ export const MessageMetadataSchema = z.object({
   delegatedBy: z.string().optional(),
   delegateDepth: z.number().optional(),
   fullTask: z.string().optional(),
+  // Streaming metadata
+  streaming: z.boolean().optional(),
 })
 
 export const MessageSchema = z.object({

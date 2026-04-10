@@ -3,8 +3,8 @@
  * 解析 agency-agents 仓库中的角色文件，提取 frontmatter 数据
  * 用法: bun scripts/parse-agents.ts /tmp/agency-agents
  */
-import { readdir, readFile, writeFile, stat } from "node:fs/promises";
-import { join, basename, dirname } from "node:path";
+import { readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 
 interface AgentPreset {
   id: string;
@@ -35,7 +35,10 @@ function parseFrontmatter(content: string): {
       const key = line.slice(0, colonIdx).trim();
       let value = line.slice(colonIdx + 1).trim();
       // 移除引号
-      if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      if (
+        (value.startsWith('"') && value.endsWith('"')) ||
+        (value.startsWith("'") && value.endsWith("'"))
+      ) {
         value = value.slice(1, -1);
       }
       frontmatter[key] = value;
@@ -177,7 +180,7 @@ async function main() {
       acc[p.category] = (acc[p.category] || 0) + 1;
       return acc;
     },
-    {} as Record<string, number>
+    {} as Record<string, number>,
   );
   console.log("\nBy category:");
   for (const [cat, count] of Object.entries(byCategory).sort((a, b) => b[1] - a[1])) {
