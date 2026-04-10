@@ -117,10 +117,13 @@ export class ChannelStore {
         }
       }
 
-      channels.sort(
+      // 过滤已归档的频道
+      const activeChannels = channels.filter((c) => !c.archived)
+
+      activeChannels.sort(
         (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
       )
-      return channels
+      return activeChannels
     } catch (err: unknown) {
       if (err instanceof Error && (err as NodeJS.ErrnoException).code === "ENOENT") {
         return []
