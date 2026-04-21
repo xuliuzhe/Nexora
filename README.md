@@ -84,7 +84,7 @@
 
 ```bash
 # 克隆仓库
-git clone https://github.wdf.sap.corp/ShanghaiMatrix/Nexora.git
+git clone https://github.com/xuliuzhe/Nexora.git
 cd Nexora
 
 # 安装依赖
