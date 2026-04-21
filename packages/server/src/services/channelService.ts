@@ -1,4 +1,4 @@
-import type { Message, Task } from "@nexora/shared";
+import type { Message, Task, SystemSettings } from "@nexora/shared";
 import type { ChannelStore } from "../storage/channel.js";
 import type { TaskStore } from "../storage/task.js";
 import type { ModelConfig, LLMSettings, PromptContext } from "./agentRunner.js";
@@ -49,6 +49,7 @@ export interface ChannelServiceDeps {
   handoffTracker: HandoffTracker;
   costTracker?: CostTracker;
   reflectionService?: ReflectionService;
+  systemSettings: SystemSettings;
 }
 
 // ---------------------------------------------------------------------------
@@ -226,10 +227,11 @@ export class ChannelService {
         });
       }
     } else if (dispatch.rule === "infer") {
+      const inferEnabled = this.deps.systemSettings.features.inferRouting;
       const cheapSettings = this.deps.llmSettings.cheap;
       ;(async () => {
         let target: string | null = null;
-        if (cheapSettings) {
+        if (inferEnabled && cheapSettings) {
           try {
             target = await inferTarget(content, memberStatuses, cheapSettings);
             if (target) {
@@ -238,6 +240,8 @@ export class ChannelService {
           } catch (err) {
             console.error(`[channel-service] LLM routing failed, falling back:`, err);
           }
+        } else if (!inferEnabled) {
+          console.log(`[channel-service] Infer routing disabled, using fallback`);
         }
         // Fallback: first member
         target = target ?? memberStatuses[0]?.name ?? null;

@@ -9,6 +9,7 @@ import { createCostRoutes, costRoutes } from "./routes/cost.js";
 import { createSkillRoutes } from "./routes/skills.js";
 import { createPresetRoutes } from "./routes/presets.js";
 import { createFeishuRoutes } from "./routes/feishu.js";
+import { createSettingsRoutes } from "./routes/settings.js";
 import { workflowsRoutes } from "./routes/workflows.js";
 import { websocketHandler, broadcast } from "./routes/ws.js";
 import { FeishuListener } from "./feishu/index.js";
@@ -105,6 +106,7 @@ async function start() {
     realApp.route("/api/workflows", workflowsRoutes);
     realApp.route("/api/skills", createSkillRoutes());
     realApp.route("/api/presets", createPresetRoutes());
+    realApp.route("/api/settings", createSettingsRoutes());
 
     // Feishu bots management API
     realApp.route("/api/feishu/bots", createFeishuRoutes());

@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useApp } from "../../App";
 import { useThreads } from "../../hooks/useThreads";
+import { useUserProfile } from "../../hooks/useUserProfile";
+import { PIXEL_AVATARS } from "../../constants/pixelAvatars";
 import { CreateAgentModal } from "../modals/CreateAgentModal";
 import { CreateChannelModal } from "../modals/CreateChannelModal";
 import { SidebarFooter } from "./SidebarFooter";
@@ -24,6 +26,7 @@ export function Sidebar() {
   const [showCreateAgent, setShowCreateAgent] = useState(false);
   const { channelId } = useParams();
   const navigate = useNavigate();
+  const { user } = useUserProfile();
 
   const [channelsOpen, setChannelsOpen] = useState(true);
   const [threadsOpen, setThreadsOpen] = useState(false);
@@ -37,12 +40,18 @@ export function Sidebar() {
 
   const regularChannels = channels.filter((c) => c.type === "channel");
 
+  const displayName = user.displayName || user.name;
+  const avatar = user.avatar || "";
+
+  // Check if avatar is a preset
+  const presetAvatar = PIXEL_AVATARS.find((a) => a.id === avatar);
+
   return (
     <aside className="w-[260px] shrink-0 bg-sidebar-bg thick-border-r flex flex-col h-full z-40">
       {/* Profile Header */}
       <div className="p-4 thick-border-b">
         <button className="w-full flex items-center justify-between px-3 py-2 bg-black text-white font-bold text-lg">
-          <span>OwenXu</span>
+          <span>{displayName}</span>
           <span className="material-symbols-outlined">expand_more</span>
         </button>
       </div>
@@ -163,11 +172,26 @@ export function Sidebar() {
           onAdd={() => {}}
         >
           <div className="px-6 py-1 flex items-center gap-2 text-sm cursor-pointer hover:bg-black/5">
-            <div className="w-5 h-5 bg-avatar-purple border border-black flex items-center justify-center">
-              <span className="material-symbols-outlined text-xs">person</span>
-            </div>
+            {presetAvatar ? (
+              <div
+                className="w-5 h-5 thick-border bg-white"
+                dangerouslySetInnerHTML={{ __html: presetAvatar.svg }}
+              />
+            ) : avatar ? (
+              <div className="w-5 h-5 thick-border overflow-hidden bg-avatar-purple flex items-center justify-center">
+                {avatar.startsWith("http") ? (
+                  <img src={avatar} alt={displayName} className="w-full h-full object-cover" />
+                ) : (
+                  <span className="text-xs">{avatar}</span>
+                )}
+              </div>
+            ) : (
+              <div className="w-5 h-5 bg-avatar-purple border border-black flex items-center justify-center">
+                <span className="material-symbols-outlined text-xs">person</span>
+              </div>
+            )}
             <span className="font-medium">
-              OwenXu
+              {displayName}
               <span className="text-[10px] opacity-60 ml-1">(you)</span>
             </span>
           </div>

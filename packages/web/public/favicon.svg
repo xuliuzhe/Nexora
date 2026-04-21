@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <defs>
+    <style>
+      .stroke { stroke: #000; stroke-width: 2; }
+      .pink { fill: #E11284; }
+      .white { fill: #FFFFFF; }
+    </style>
+  </defs>
+
+  <!-- Background -->
+  <rect class="white stroke" x="1" y="1" width="30" height="30" rx="6"/>
+
+  <!-- Simplified Brain -->
+  <circle class="pink stroke" cx="16" cy="14" r="8"/>
+
+  <!-- Eyes -->
+  <circle fill="#000" cx="13" cy="13" r="1.5"/>
+  <circle fill="#000" cx="19" cy="13" r="1.5"/>
+
+  <!-- Network Dots -->
+  <circle fill="#00FFFF" stroke="#000" stroke-width="1.5" cx="8" cy="24" r="3"/>
+  <circle fill="#FFD500" stroke="#000" stroke-width="1.5" cx="24" cy="24" r="3"/>
+
+  <!-- Lines -->
+  <line class="stroke" x1="16" y1="22" x2="10" y2="24" stroke-linecap="round"/>
+  <line class="stroke" x1="16" y1="22" x2="22" y2="24" stroke-linecap="round"/>
+</svg>

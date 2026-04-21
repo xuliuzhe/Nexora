@@ -1,8 +1,8 @@
 import { resolve } from "node:path";
-import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { ChannelStore } from "./storage/channel.js";
 import { TaskStore } from "./storage/task.js";
+import { SystemSettingsStore } from "./storage/systemSettings.js";
 import { getChannelsDir, getTasksDir, getAgentsDir } from "./storage/paths.js";
 import { loadAllAgents } from "./agent/loader.js";
 import { CostTracker } from "./cost/tracker.js";
@@ -12,23 +12,7 @@ import { TaskPlanner } from "./services/taskPlanner.js";
 import { TaskOrchestrator } from "./services/taskOrchestrator.js";
 import { ReflectionService } from "./services/reflection/index.js";
 import type { ModelConfig, LLMSettings } from "./services/agentRunner.js";
-
-// ---------------------------------------------------------------------------
-// Settings types
-// ---------------------------------------------------------------------------
-
-interface ModelSettings {
-  apiKey?: string;
-  baseUrl?: string;
-  model: string;
-}
-
-interface NexoraSettings {
-  cheap?: ModelSettings;
-  standard?: ModelSettings;
-  expensive?: ModelSettings;
-  claudeCodePath?: string;
-}
+import type { SystemSettings } from "@nexora/shared";
 
 // ---------------------------------------------------------------------------
 // Bootstrap result
@@ -49,24 +33,6 @@ export interface BootstrapResult {
 // Config helpers
 // ---------------------------------------------------------------------------
 
-async function loadSettingsFile(): Promise<NexoraSettings | null> {
-  const paths = [
-    resolve(process.cwd(), ".nexora", "settings.json"),
-    resolve(process.cwd(), "..", "..", ".nexora", "settings.json"),
-    resolve(process.cwd(), "..", ".nexora", "settings.json"),
-  ];
-
-  for (const p of paths) {
-    try {
-      const raw = await readFile(p, "utf-8");
-      return JSON.parse(raw) as NexoraSettings;
-    } catch {
-      // try next path
-    }
-  }
-  return null;
-}
-
 /** Find a directory by checking cwd, then parent dirs (monorepo subpackage). */
 function findDir(name: string): string {
   const candidates = [
@@ -80,28 +46,27 @@ function findDir(name: string): string {
   return candidates[0]; // fallback
 }
 
-function buildModelConfig(settings: NexoraSettings | null): ModelConfig {
+function buildModelConfig(settings: SystemSettings): ModelConfig {
   return {
-    cheap: process.env.NEXORA_CHEAP_MODEL
-      ?? settings?.cheap?.model
-      ?? "claude-haiku-4-5",
-    standard: process.env.NEXORA_STANDARD_MODEL
-      ?? settings?.standard?.model
-      ?? "claude-sonnet-4-5",
-    expensive: process.env.NEXORA_EXPENSIVE_MODEL
-      ?? settings?.expensive?.model
-      ?? "claude-opus-4-5",
+    cheap: settings.llm?.cheap?.model ?? "claude-haiku-4-5",
+    standard: settings.llm?.standard?.model ?? "claude-sonnet-4-5",
+    expensive: settings.llm?.expensive?.model ?? "claude-opus-4-5",
   };
 }
 
-function buildLLMSettings(settings: NexoraSettings | null, modelConfig: ModelConfig): LLMSettings {
+function buildLLMSettings(settings: SystemSettings): LLMSettings {
   const result: LLMSettings = {};
+
+  if (!settings.llm) return result;
+
   for (const tier of ["cheap", "standard", "expensive"] as const) {
-    const s = settings?.[tier];
-    const apiKey = s?.apiKey ?? process.env.ANTHROPIC_API_KEY;
-    const model = s?.model ?? modelConfig[tier]; // 兜底用 modelConfig（含环境变量和默认值）
-    if (apiKey && model) {
-      result[tier] = { apiKey, baseUrl: s?.baseUrl, model };
+    const cfg = settings.llm[tier];
+    if (cfg?.apiKey && cfg?.model) {
+      result[tier] = {
+        apiKey: cfg.apiKey,
+        baseUrl: cfg.baseUrl,
+        model: cfg.model,
+      };
     }
   }
   return result;
@@ -133,17 +98,18 @@ async function ensureDefaultChannels(
 // ---------------------------------------------------------------------------
 
 export async function bootstrap(): Promise<BootstrapResult> {
-  // 1. Load settings
-  const fileSettings = await loadSettingsFile();
+  // 1. Load system settings from data/system/settings.json
+  const settingsStore = new SystemSettingsStore();
+  const systemSettings = await settingsStore.load();
 
-  // 1.5. Apply claudeCodePath from settings if not set via env
-  if (fileSettings?.claudeCodePath && !process.env.CLAUDE_CODE_PATH) {
-    process.env.CLAUDE_CODE_PATH = fileSettings.claudeCodePath;
+  // 1.5. Apply claudeCodePath
+  if (systemSettings.claudeCodePath && !process.env.CLAUDE_CODE_PATH) {
+    process.env.CLAUDE_CODE_PATH = systemSettings.claudeCodePath;
   }
 
-  // 2. Build model config
-  const modelConfig = buildModelConfig(fileSettings);
-  const llmSettings = buildLLMSettings(fileSettings, modelConfig);
+  // 2. Build model config and LLM settings
+  const modelConfig = buildModelConfig(systemSettings);
+  const llmSettings = buildLLMSettings(systemSettings);
   console.log(
     `[bootstrap] 模型配置: cheap=${modelConfig.cheap}, standard=${modelConfig.standard}`,
   );
@@ -167,8 +133,8 @@ export async function bootstrap(): Promise<BootstrapResult> {
   // 6.5. Create CostTracker
   const costTracker = new CostTracker();
 
-  // 6.6. Create ReflectionService (uses cheap model for cost efficiency)
-  const reflectionService = llmSettings.cheap
+  // 6.6. Create ReflectionService (only if enabled + llm configured)
+  const reflectionService = systemSettings.features.reflection && llmSettings.cheap
     ? new ReflectionService(llmSettings.cheap)
     : null;
   if (reflectionService) {
@@ -185,13 +151,19 @@ export async function bootstrap(): Promise<BootstrapResult> {
     handoffTracker,
     costTracker,
     reflectionService: reflectionService ?? undefined,
+    systemSettings, // 注入 systemSettings
   });
 
-  // 7.5. Create TaskPlanner + TaskOrchestrator and wire into ChannelService
-  const cheapLlm = llmSettings.cheap;
-  const taskPlanner = new TaskPlanner(taskStore, cheapLlm);
+  // 7.5. Create TaskPlanner + TaskOrchestrator (only if taskPlanning enabled)
+  const taskPlanner = systemSettings.features.taskPlanning && llmSettings.cheap
+    ? new TaskPlanner(taskStore, llmSettings.cheap)
+    : new TaskPlanner(taskStore, undefined); // 无 LLM 则仅规则检测
   const taskOrchestrator = new TaskOrchestrator(taskStore);
   channelService.setOrchestration(taskPlanner, taskOrchestrator);
+
+  if (systemSettings.features.taskPlanning && llmSettings.cheap) {
+    console.log("[bootstrap] TaskPlanner 已启用 (LLM 支持)");
+  }
 
   // 8. Ensure default channels
   await ensureDefaultChannels(channelStore, agentNames);

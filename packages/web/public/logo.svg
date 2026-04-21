@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 200">
+  <defs>
+    <style>
+      .thick-stroke { stroke: #000; stroke-width: 6; }
+      .pink { fill: #E11284; }
+      .cyan { fill: #00FFFF; }
+      .yellow { fill: #FFD500; }
+      .purple { fill: #C9B1FF; }
+      .white { fill: #FFFFFF; }
+      .text { font-family: 'Space Grotesk', sans-serif; font-weight: 900; fill: #000; }
+    </style>
+  </defs>
+
+  <!-- Icon Background -->
+  <rect class="white thick-stroke" x="6" y="30" width="140" height="140" rx="28"/>
+
+  <!-- Central Brain -->
+  <circle class="pink thick-stroke" cx="76" cy="70" r="28"/>
+
+  <!-- Network Nodes -->
+  <circle class="cyan thick-stroke" cx="45" cy="120" r="18"/>
+  <circle class="yellow thick-stroke" cx="107" cy="120" r="18"/>
+  <circle class="purple thick-stroke" cx="76" cy="145" r="18"/>
+
+  <!-- Lines -->
+  <line class="thick-stroke" x1="76" y1="98" x2="58" y2="110" stroke-linecap="round" stroke-width="4"/>
+  <line class="thick-stroke" x1="76" y1="98" x2="94" y2="110" stroke-linecap="round" stroke-width="4"/>
+  <line class="thick-stroke" x1="76" y1="98" x2="76" y2="127" stroke-linecap="round" stroke-width="4"/>
+
+  <!-- Eyes -->
+  <circle fill="#000" cx="68" cy="68" r="4"/>
+  <circle fill="#000" cx="84" cy="68" r="4"/>
+  <circle class="white" cx="70" cy="66" r="2"/>
+  <circle class="white" cx="86" cy="66" r="2"/>
+
+  <!-- Smile -->
+  <path d="M 62 78 Q 76 86 90 78" fill="none" stroke="#000" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- Text: NEXORA -->
+  <text class="text" x="170" y="110" font-size="64" letter-spacing="-2">NEXORA</text>
+
+  <!-- Subtitle: 灵枢 -->
+  <text class="text" x="170" y="145" font-size="28" fill="#666" font-weight="700">灵枢</text>
+</svg>

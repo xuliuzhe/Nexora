@@ -1,16 +1,37 @@
 import { Hono } from "hono";
+import { SystemSettingsStore } from "../storage/systemSettings.js";
+import { UpdateSystemSettingsSchema } from "@nexora/shared";
+import { zValidator } from "@hono/zod-validator";
 
 /**
- * Settings route — returns system status overview.
- * Simplified for v3: no LLM client or tool registry deps.
+ * Settings route — system settings CRUD + restart.
  */
 export function createSettingsRoutes() {
+  const store = new SystemSettingsStore();
+
   return new Hono()
-    .get("/", (c) => {
-      return c.json({
-        version: "3.0.0",
-        mode: "sdk",
-      });
+    .get("/", async (c) => {
+      const settings = await store.load();
+      return c.json(settings);
+    })
+    .put("/", zValidator("json", UpdateSystemSettingsSchema), async (c) => {
+      const partial = c.req.valid("json");
+      const updated = await store.update(partial);
+      return c.json(updated);
+    })
+    .post("/restart", async (c) => {
+      console.log("[settings] Restart requested, exiting in 1s...");
+
+      // Return response first
+      const response = c.json({ message: "Server restarting..." });
+
+      // Exit after a short delay to allow response to be sent
+      setTimeout(() => {
+        console.log("[settings] Exiting process for restart");
+        process.exit(0);
+      }, 1000);
+
+      return response;
     });
 }
 

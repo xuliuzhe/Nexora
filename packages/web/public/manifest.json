@@ -1,0 +1,17 @@
+{
+  "name": "Nexora 灵枢",
+  "short_name": "Nexora",
+  "description": "基于 Claude Code 的多 Agent 协作工作站",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#E11284",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

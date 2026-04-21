@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <style>
+      .thick-stroke { stroke: #000; stroke-width: 12; }
+      .pink { fill: #E11284; }
+      .cyan { fill: #00FFFF; }
+      .yellow { fill: #FFD500; }
+      .purple { fill: #C9B1FF; }
+      .white { fill: #FFFFFF; }
+    </style>
+  </defs>
+
+  <!-- Background -->
+  <rect class="white thick-stroke" x="6" y="6" width="500" height="500" rx="80"/>
+
+  <!-- Central Brain/Network Core -->
+  <circle class="pink thick-stroke" cx="256" cy="200" r="80"/>
+
+  <!-- Network Nodes -->
+  <circle class="cyan thick-stroke" cx="140" cy="320" r="50"/>
+  <circle class="yellow thick-stroke" cx="372" cy="320" r="50"/>
+  <circle class="purple thick-stroke" cx="256" cy="400" r="50"/>
+
+  <!-- Connecting Lines (Neural Network) -->
+  <line class="thick-stroke" x1="256" y1="280" x2="190" y2="320" stroke-linecap="round"/>
+  <line class="thick-stroke" x1="256" y1="280" x2="322" y2="320" stroke-linecap="round"/>
+  <line class="thick-stroke" x1="256" y1="280" x2="256" y2="350" stroke-linecap="round"/>
+
+  <!-- Eyes (AI) -->
+  <circle fill="#000" cx="230" cy="190" r="12"/>
+  <circle fill="#000" cx="282" cy="190" r="12"/>
+  <circle class="white" cx="234" cy="186" r="5"/>
+  <circle class="white" cx="286" cy="186" r="5"/>
+
+  <!-- Smile (Friendly) -->
+  <path d="M 220 220 Q 256 240 292 220" fill="none" class="thick-stroke" stroke-linecap="round"/>
+</svg>

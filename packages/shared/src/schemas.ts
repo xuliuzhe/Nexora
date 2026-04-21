@@ -241,9 +241,55 @@ export const WorkflowDefSchema = z.object({
 })
 
 // ---------------------------------------------------------------------------
+// System Settings schemas
+// ---------------------------------------------------------------------------
+
+export const UserProfileSchema = z.object({
+  name: z.string().default("User"),
+  displayName: z.string().optional(),
+  email: z.string().email().optional(),
+  avatar: z.string().optional(), // URL or emoji
+})
+
+export const LLMProviderConfigSchema = z.object({
+  provider: z.enum(["anthropic", "openai", "openai-compat"]),
+  apiKey: z.string().min(1),
+  baseUrl: z.string().optional(),
+  model: z.string(),
+})
+
+export const SystemSettingsSchema = z.object({
+  // 用户信息
+  user: UserProfileSchema.default({}),
+
+  // 增强功能开关
+  features: z.object({
+    taskPlanning: z.boolean().default(false),    // 任务规划
+    inferRouting: z.boolean().default(false),    // 推理路由
+    reflection: z.boolean().default(false),      // 反思系统
+  }).default({}),
+
+  // LLM 配置（启用增强功能时需要）
+  llm: z.object({
+    cheap: LLMProviderConfigSchema.optional(),
+    standard: LLMProviderConfigSchema.optional(),
+    expensive: LLMProviderConfigSchema.optional(),
+  }).optional(),
+
+  // Claude Code 路径
+  claudeCodePath: z.string().optional(),
+})
+
+export const UpdateSystemSettingsSchema = SystemSettingsSchema.partial()
+
+// ---------------------------------------------------------------------------
 // Inferred types
 // ---------------------------------------------------------------------------
 
 export type ChannelMeta = z.infer<typeof ChannelMetaSchema>
 export type WorkflowDef = z.infer<typeof WorkflowDefSchema>
 export type WorkflowStep = z.infer<typeof WorkflowStepSchema>
+export type LLMProviderConfig = z.infer<typeof LLMProviderConfigSchema>
+export type SystemSettings = z.infer<typeof SystemSettingsSchema>
+export type UpdateSystemSettings = z.infer<typeof UpdateSystemSettingsSchema>
+export type UserProfile = z.infer<typeof UserProfileSchema>

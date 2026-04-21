@@ -1,4 +1,5 @@
 {
+  "_comment": "可选配置：不填也能运行，填了启用任务规划/推理路由/反思功能",
   "cheap": {
     "provider": "openai-compat",
     "apiKey": "sk-your-key",
@@ -9,5 +10,6 @@
     "provider": "anthropic",
     "apiKey": "sk-ant-your-key",
     "model": "claude-sonnet-4-20250514"
-  }
+  },
+  "claudeCodePath": "/opt/homebrew/bin/claude"
 }

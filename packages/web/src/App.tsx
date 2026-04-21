@@ -9,6 +9,7 @@ import { ChannelPage } from "./pages/ChannelPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { AgentPage } from "./pages/agent/AgentPage";
 import { SkillsPage } from "./pages/skills/SkillsPage";
+import { SettingsPage } from "./pages/SettingsPage";
 
 interface AppCtx {
   channels: ChannelMeta[];
@@ -76,6 +77,7 @@ export default function App() {
           <Route path="channel/:channelId" element={<ChannelPage />} />
           <Route path="agent/:agentName" element={<AgentPage />} />
           <Route path="skills" element={<SkillsPage />} />
+          <Route path="settings" element={<SettingsPage />} />
         </Route>
       </Routes>
     </AppContext>
