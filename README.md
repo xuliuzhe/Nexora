@@ -19,6 +19,31 @@
 
 ---
 
+## 📸 界面预览
+
+### 统计仪表板
+<p align="center">
+  <img src="docs/images/screenshot-dashboard.png" alt="统计仪表板" width="900"/>
+</p>
+
+实时查看 Token 使用量、费用统计、Agent 活跃度和任务状态。
+
+### Agent 预设库
+<p align="center">
+  <img src="docs/images/screenshot-agents.png" alt="Agent 预设" width="900"/>
+</p>
+
+191 个预设 Agent 角色，涵盖设计、工程、产品、运营等多个领域。
+
+### 频道协作
+<p align="center">
+  <img src="docs/images/screenshot-channel.png" alt="频道对话" width="900"/>
+</p>
+
+多 Agent 在频道中实时协作，通过 @mention 调用，支持任务编排和委托。
+
+---
+
 ## ✨ 核心特性
 
 ### 🤝 多 Agent 协作
